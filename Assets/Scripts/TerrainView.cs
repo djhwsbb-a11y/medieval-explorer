@@ -13,7 +13,7 @@ namespace Medieval
 
         const int Q = 32;
         // 與建築分層，避免只查建築的射線（遮蔽、音效等）也命中地形。
-        const int TerrainLayer = 8;
+        public const int TerrainLayer = 8;
         public static readonly int Chunks = (WorldMap.N - 1) / Q;
 
         static uint PackN(Vector3 n)
