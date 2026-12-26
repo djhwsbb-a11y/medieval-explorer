@@ -62,7 +62,7 @@ float CloudShade(float3 wp)
 
 UNITY_DECLARE_TEX2DARRAY(_PixMat);
 samplerCUBE _EnvCube;
-float _EnvOn, _WetGround;
+float _EnvOn, _WetGround, _FinishStrength;
 float4 _Shelter;
 float _Showers;
 float Inside(float3 wp){
@@ -78,8 +78,10 @@ float3 EnvColor(float3 r, float rough)
     float3 sky = lerp(_PixFogCol.rgb, _AmbSky.rgb * 1.25, saturate(r.y));
     float3 fall = lerp(_AmbGround.rgb * 0.8, sky, up);
     if (_EnvOn < 0.5) return fall;
-    float3 e = texCUBElod(_EnvCube, float4(r, rough * 5.5)).rgb;
-    return lerp(e, fall, 0.12);
+    // 依粗糙度擴大反射範圍，濕石與玻璃保留清楚的輪廓。
+    float mip = rough * (1.7 - .7 * rough) * 6;
+    float3 e = texCUBElod(_EnvCube, float4(r, mip)).rgb;
+    return lerp(e, fall, .05 + .16 * rough);
 }
 
 // 雨後地面濕潤與積水
@@ -137,6 +139,9 @@ float3 Shade(Surf s, float3 wp, float shadow, float2 px, float cloud)
     // Low-frequency light returning from the ground on shaded walls and faces.
     float bounce = (1 - inside) * saturate(L.y * 3.0) * (1 - .78*l) * saturate(.68 - n.y*.46);
     amb += _AmbGround.rgb * _SunColor.rgb * float3(.58,.47,.37) * bounce;
+    // 朝下與背光面保留天空、地面反彈光的色差，避免牆角泛白。
+    float shelter = (1 - sh) * saturate(.55 - .45*n.y) * (1 - s.thin);
+    amb *= 1 - .22 * shelter * _FinishStrength;
     float3 c = dif * (amb + _SunColor.rgb * lt);
     // 葉片與草透光
     float back = pow(saturate(dot(-V, L)), 3);
@@ -163,7 +168,8 @@ float3 Shade(Surf s, float3 wp, float shadow, float2 px, float cloud)
     // 鍛鋼：反射帶霧面、去掉大半天空的藍，看起來是鋼而不是鏡子
     float3 ev = EnvColor(r, rough*(1-.23*s.metal)); ev = lerp(ev, dot(ev, float3(0.3, 0.59, 0.11)) * float3(1.01, 1.0, .985), saturate(.79 * s.metal - .24*inside*s.metal));
     float film=(1-s.metal)*smoothstep(.65,.94,s.gloss)*_WetGround*(1-inside)*saturate(n.y);
-    c += gl * ev * Fe * refl * (1+.13*s.metal+.85*film);
+    float visibility = lerp(1, saturate(1 - .43*rough - .36*shelter), _FinishStrength);
+    c += gl * ev * Fe * refl * visibility * (1+.13*s.metal+1.1*film);
     c += gl * s.metal * _AmbSky.rgb * (.028 + .085*fr) * (1-inside*.70);
 
     // 天空邊緣光
