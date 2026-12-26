@@ -49,9 +49,9 @@ Shader "Medieval/Meadow" {
                 float widen=1+1.05*a+2.56*b;
                 p.xz+=right*v.uv.x*widen*grow*(.59+.40*seed);
                 float light=saturate(.44+.24*wind.y+.26*seed+.16*drift);
-                float3 low=float3(.149,.244,.105), high=lerp(float3(.244,.412,.183),float3(.46,.51,.21),light);
+                float3 low=float3(.12,.17,.095), high=lerp(float3(.215,.313,.157),float3(.374,.403,.204),light);
                 float3 albedo=lerp(low,high,saturate(.08+t*1.1))*(.93+.14*seed);
-                albedo=lerp(albedo,float3(.362,.455,.223)*(1+.077*wind.y),smoothstep(13,72,d)*.84);
+                albedo=lerp(albedo,float3(.288,.354,.195)*(1+.077*wind.y),smoothstep(13,72,d)*.84);
                 float facing=saturate(dot(-view/max(.01,d),_SunDirW.xyz));
                 float transmission=.29*t*facing*facing+.103*t*drift;
                 float lightY=saturate(_SunDirW.y*.74+.18+transmission);

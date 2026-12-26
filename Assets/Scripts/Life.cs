@@ -330,6 +330,18 @@ namespace Medieval
         const int N = 48; static readonly Vector4[] a = new Vector4[N]; static int next;
         public static void Add(Vector3 p, float k) { a[next] = new Vector4(p.x, p.z, 0.001f, k); next = (next + 1) % N; }
         static readonly Vector4[] o = new Vector4[N];
-        public static void Tick(float dt) { int n = 0; for (int i = 0; i < N; i++) { if (a[i].w <= 0) continue; a[i].z += dt; if (a[i].z > 3.2f) { a[i].w = 0; continue; } o[n++] = a[i]; } Shader.SetGlobalInt("_RipN", n); Shader.SetGlobalVectorArray("_Rip", o); }
+        public static void Tick(float dt)
+        {
+            int n = 0;
+            for (int i = 0; i < N; i++)
+            {
+                if (a[i].w <= 0) continue;
+                a[i].z += dt;
+                if (a[i].z > 3.2f) { a[i].w = 0; continue; }
+                o[n++] = a[i];
+            }
+            Shader.SetGlobalInteger("_RipN", n);
+            if (n > 0) Shader.SetGlobalVectorArray("_Rip", o);
+        }
     }
 }

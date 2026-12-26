@@ -46,7 +46,9 @@ Shader "Medieval/PixelTerrain"
                 if (layer == 3) { float wv = VNoise(wp.xz * 0.018) * 5 + VNoise(wp.xz * 0.11); float st = VNoise(float2(wp.y * 0.42 + wv, 3.1)) * 0.6 + VNoise(float2(wp.y * 1.7 + wv * 2, 8.7)) * 0.4; alb *= lerp(1, 0.62 + 0.72 * st, saturate(1.25 - an.y)); alb *= lerp(float3(1, 1, 1), lerp(float3(1.10, 1.0, 0.88), float3(0.92, 0.98, 1.06), VNoise(wp.xz * 0.006)), 0.8); }
                 if (layer == 4) alb *= lerp(float3(0.56, 0.61, 0.70), float3(0.74, 0.77, 0.82), VNoise(wp.xz * 0.045) * 0.55 + VNoise(wp.xz * 0.012 + 7) * 0.45);
                 if (layer < 0.5) alb *= lerp(float3(1.12, 1.02, 0.80), float3(0.90, 1.0, 0.98), VNoise(wp.xz * 0.021) * 0.6 + VNoise(wp.xz * 0.0065) * 0.4);
-                return alb;
+                float value=dot(alb,float3(.27,.62,.11));
+                float3 earth=lerp(value.xxx,alb,.76);
+                return earth*(layer<.5 ? float3(.83,.76,.84) : float3(.96,.95,.94));
             }
             float4 frag(v2f i) : SV_Target
             {
@@ -111,13 +113,15 @@ Shader "Medieval/PixelTerrain"
                     s.thin=.105;
                     nm*=.66;
                 }
-                float closeDetail=1-smoothstep(3,22,dist);
-                [branch] if(closeDetail>0 && (layer==3||layer==4||layer<.5)){
+                float closeDetail=_FinishStrength*(1-smoothstep(5,32,dist));
+                [branch] if(closeDetail>0){
                     float2 fine=uv.yx*float2(-.92,.92);
                     float4 grain=_PixMat.SampleGrad(sampler_PixMat,float3(fine,layer),
                         float3(gx.yx*float2(-.92,.92),0),float3(gy.yx*float2(-.92,.92),0));
                     nm+=(grain.gr*2-1)*float2(1,-1)*(.34*closeDetail);
-                    s.gloss=lerp(s.gloss,grain.b,.24*closeDetail);
+                    float pits=saturate(length(grain.rg-.5)*3.5);
+                    s.alb*=1+(.035-.12*pits)*closeDetail;
+                    s.gloss=lerp(s.gloss,saturate(grain.b-.09*pits),.3*closeDetail*(1-wet));
                 }
                 s.n = normalize(n + T * nm.x + B * nm.y);
                 if (i.wp.y > 0.3) ApplyWetDetail(s, n, i.wp, stoneWeight*(1-smoothstep(12,43,dist)),stoneHeight);

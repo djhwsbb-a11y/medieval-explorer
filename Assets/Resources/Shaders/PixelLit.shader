@@ -12,7 +12,6 @@ Shader "Medieval/PixelLit"
     CGINCLUDE
     #include "PixelCommon.cginc"
     Texture2D _KingOil, _CourtOil, _ForgeTex;
-    float _FinishStrength;
     float4 _Color;
     float3 _HairLag;float4 _HairFit;float4x4 _HairSpace;
     float _GateTop; float _FadeEnd, _Vary, _Near, _Flash, _Cull; float4 _SkinC, _HairC; float4 _GlO, _GlD, _GlS; // 流光：握點、刀身方向（w＝1/長度）、位置／前緣寬／尾長／強度
@@ -123,6 +122,8 @@ Shader "Medieval/PixelLit"
             float4 frag(v2f i, float facing : VFACE) : SV_Target
             {
                 float kind = i.uv.w < -0.5 ? floor(0.5 - i.uv.w) : 0; float lay = floor(i.uv.z + 0.5); float4 t, mt; float2 gx = ddx(i.uv.xy), gy = ddy(i.uv.xy);
+                bool structure = kind==9 || (lay>=8 && lay<=15) || lay==19;
+                if (kind==9) kind=0;
                 [branch] if (lay > 99.5) { t = _ModTex.SampleGrad(sampler_ModTex, float3(i.uv.xy, lay - 100), float3(gx, 0), float3(gy, 0)); if(kind==6)t.a=step(.355,t.a);else if(kind==5)t.a=step(.222,t.a);else if (kind == 2) t.a = t.a > .48 ? 1 : 0; else t.a = 1; mt = _ModMat.SampleGrad(sampler_ModMat, float3(i.uv.xy, lay - 100), float3(gx, 0), float3(gy, 0)); }
                 else { t = _PixTex.SampleGrad(sampler_PixTex, float3(i.uv.xy, lay), float3(gx, 0), float3(gy, 0)); mt = _PixMat.SampleGrad(sampler_PixMat, float3(i.uv.xy, lay), float3(gx, 0), float3(gy, 0)); }
                 [branch] if(kind==7 || kind==8){
@@ -186,10 +187,19 @@ Shader "Medieval/PixelLit"
                     float change=(grain*.24-.21*wear-.062)*metal+.04*grain;
                     s.gloss=clamp(s.gloss+detail*change,.02,.94);
                 }
+                if(structure && i.uv.w<=0){
+                    // 冷灰石材與燻木。世界座標上的斑駁跨過重複的牆面與屋瓦。
+                    float luma=dot(s.alb,float3(.27,.62,.11));
+                    float stain=VNoise(i.wp.xz*.41+i.wp.y*float2(.17,.63))-.5;
+                    float crevice=saturate(dot(nm,nm)*2.4);
+                    float weather=(.16*stain-.16*crevice)*_FinishStrength;
+                    s.alb=lerp(luma.xxx,s.alb,.71)*float3(.94,.93,.91)*(1+weather);
+                    s.gloss=saturate(s.gloss+weather*(1-s.metal));
+                }
                 if (_FadeEnd <= 0 && !soft && kind==0 && lay!=18 && s.thin<.5) ApplyWet(s, n, i.wp);
                 if(lay==25||lay==26){
                     float grass=saturate(.38+3.2*(s.alb.g-s.alb.r));
-                    s.alb=lerp(s.alb,float3(.35,.48,.17)*(.49+1.15*s.alb.g),grass);
+                    s.alb=lerp(s.alb,float3(.29,.365,.19)*(.49+1.15*s.alb.g),grass);
                 }
                 float sh = SHADOW_ATTENUATION(i);
                 float3 c = Shade(s, i.wp, sh, i.pos.xy, CloudShade(i.wp));

@@ -23,6 +23,10 @@ namespace Medieval
                 int ln = d[o++]; var m = new Mod { name = System.Text.Encoding.ASCII.GetString(d, o, ln) }; o += ln; int fl = d[o++]; bool sk = (fl & 1) != 0; int nv = BitConverter.ToInt32(d, o), nt = BitConverter.ToInt32(d, o + 4); o += 8; float F(int k) { return BitConverter.ToSingle(d, o + k * 4); } var lo = new Vector3(F(0), F(1), F(2)); var ex = new Vector3(F(3), F(4), F(5)); o += 24; m.lo = lo; m.hi = lo + ex;
                 m.p = new Vector3[nv]; m.n = new Vector3[nv]; m.uv = new Vector4[nv]; int U(int k) { return d[k] | d[k + 1] << 8; } for (int v = 0; v < nv; v++, o += 6) m.p[v] = lo + new Vector3(ex.x * U(o) / 65535f, ex.y * U(o + 2) / 65535f, ex.z * U(o + 4) / 65535f);
                 for (int v = 0; v < nv; v++, o += 3) m.n[v] = new Vector3((sbyte)d[o] / 127f, (sbyte)d[o + 1] / 127f, (sbyte)d[o + 2] / 127f); for (int v = 0; v < nv; v++, o += 4) m.uv[v] = new Vector4(U(o) / 65535f, U(o + 2) / 65535f, 0, 0); for (int v = 0; v < nv; v++, o++) { m.uv[v].z = Base + pg + d[o]; m.uv[v].w = -kinds[pg + d[o]]; }
+                // 只標記場景模型的一般材質，避免與角色共用貼圖頁時一併做舊。
+                if (m.name.StartsWith("wld_", StringComparison.Ordinal))
+                    for (int v = 0; v < nv; v++)
+                        if (m.uv[v].w == 0) m.uv[v].w = -9;
                 if (sk) { m.b = new byte[nv * 3]; m.w = new byte[nv * 3]; Buffer.BlockCopy(d, o, m.b, 0, nv * 3); o += nv * 3; Buffer.BlockCopy(d, o, m.w, 0, nv * 3); o += nv * 3; }
                 if ((fl & 2) != 0) { m.joint = new Vector3[18]; for (int k = 0; k < 18; k++) m.joint[k] = new Vector3(F(k * 3), F(k * 3 + 1), F(k * 3 + 2)); m.unit = F(54); m.hand = F(55); o += 224; }
                 if ((fl & 4) != 0) { int nm2 = d[o++]; m.md = new Vector3[nm2][]; m.mn = new Vector3[nm2][]; for (int q = 0; q < nm2; q++) { float k = F(0) / 32767f; o += 4; var a = m.md[q] = new Vector3[nv]; var b = m.mn[q] = new Vector3[nv]; for (int v = 0; v < nv; v++, o += 6) a[v] = new Vector3((short)U(o), (short)U(o + 2), (short)U(o + 4)) * k; for (int v = 0; v < nv; v++, o += 3) b[v] = new Vector3((sbyte)d[o] / 63f, (sbyte)d[o + 1] / 63f, (sbyte)d[o + 2] / 63f); } }

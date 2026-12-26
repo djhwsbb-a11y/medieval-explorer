@@ -10,9 +10,11 @@ namespace Medieval
         public bool firstPerson;
         public Vector3 focus;
         public Color rayColor; public Vector3 sunDir, lightDir; public Vector4 volColor; public bool volumetric = true; public VolumeLight vol;
-        public static readonly int[] Heights = { 270, 360, 480, 720, 900, 1080, 1440 };
+        public static readonly int[] Heights = { 270, 360, 480, 720, 900, 1080, 1440, int.MaxValue };
         public int quality = 1, postMode, contactMode;
-        public bool reflection = true; public float mist;
+        public bool reflection = true, pixelStyle;
+        public int waterQuality = 1;
+        public float mist;
         public float shake, lensRain; float gore, goreAge, goreSeed; /// 濺到鏡頭上的血
         public Vector4 GoreV { get { return new Vector4(gore * (firstPerson ? 1 : .55f), goreSeed, goreAge, 0); } } public void Gore(float k) { if (gore < .12f) { goreSeed = Random.Range(0, 97); goreAge = 0; gore = 0; } gore = Mathf.Min(.85f, gore + .22f + .30f * k); goreAge = Mathf.Min(goreAge, 1); }
         Vector3 pun, punV; float zoomP, zoomV;
@@ -52,12 +54,19 @@ namespace Medieval
         void Resize()
         {
             int h = Mathf.Min(G.hud && G.hud.state==Hud.State.Gear ? (G.hud.save.videoPreset==4?480:900) : Heights[quality], Mathf.Max(200, Screen.height)); int w = Mathf.Max(320, Mathf.RoundToInt(h * (float)Screen.width / Mathf.Max(1, Screen.height)));
-            if (rt && rt.width == w && rt.height == h) return;
-            if (rt) { cam.targetTexture = null; rt.Release(); Destroy(rt); }
+            if (!rt || rt.width != w || rt.height != h)
+            {
+                if (rt) { cam.targetTexture = null; rt.Release(); Destroy(rt); }
+                rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf) { name = "PixelRT" };
+                cam.targetTexture = rt;
+            }
+            rt.filterMode = pixelStyle ? FilterMode.Point : FilterMode.Bilinear;
+            // 限制高解析度下的額外像素量，切換水質只重建倒影。
+            int rh = waterQuality==2 ? Mathf.Min(900, h*3/4) : Mathf.Min(540, h/(waterQuality==0 ? 4 : 2));
+            int rw = Mathf.Max(1, Mathf.RoundToInt(w*(float)rh/h));
+            if (reflRT && reflRT.width == rw && reflRT.height == rh) return;
             if (reflRT) { refl.targetTexture = null; reflRT.Release(); Destroy(reflRT); }
-            rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf) { filterMode = FilterMode.Point, name = "PixelRT" };
-            cam.targetTexture = rt;
-            reflRT = new RenderTexture(w / 2, h / 2, 24, RenderTextureFormat.ARGBHalf) { filterMode = FilterMode.Point, name = "ReflRT", wrapMode = TextureWrapMode.Clamp };
+            reflRT = new RenderTexture(rw, rh, 24, RenderTextureFormat.ARGBHalf) { filterMode = FilterMode.Bilinear, name = "ReflRT", wrapMode = TextureWrapMode.Clamp };
             refl.targetTexture = reflRT; Shader.SetGlobalTexture("_ReflTex", reflRT);
         }
 
@@ -186,9 +195,10 @@ namespace Medieval
         bool WaterInRange(Vector3 eye)
         {
             if(!G.Ready) return false;
+            if (G.player && G.player.transform.position.y < .15f && eye.y<20) return true;
             if (checkedWater && (eye-waterCheck).sqrMagnitude<16*16) return nearWater;
             waterCheck=eye; checkedWater=true;
-            if(eye.y<12 || eye.y>95) return nearWater=true;
+            if(eye.y>95 || WorldMap.Height(eye.x,eye.z)<.8f) return nearWater=true;
             // Sample once per 16 m of travel. The sky remains visible in distant water.
             for(int z=-9;z<=9;z++)for(int x=-9;x<=9;x++)
                 if(x*x+z*z<=81 && WorldMap.Height(eye.x+x*20,eye.z+z*20)<.8f)
@@ -200,7 +210,7 @@ namespace Medieval
             if (vol) vol.Sync();
             float y = cam.transform.position.y;
             // 附近沒有水時關閉倒影節省效能
-            var cc = WorldMap.Get(PoiType.City); float cx = cam.transform.position.x - cc.x, cz = cam.transform.position.z - cc.z; bool town = cx * cx + cz * cz < 262 * 262 && y < cc.y + 34; bool on = reflection && y < 900 && !town && WaterInRange(cam.transform.position);
+            bool on = reflection && y < 900 && WaterInRange(cam.transform.position);
             refl.enabled = on; Shader.SetGlobalFloat("_ReflOn", on ? 1 : 0);
             refl.fieldOfView = cam.fieldOfView; refl.nearClipPlane = 0.2f; refl.farClipPlane = y > 90 ? 2400 : 900; refl.aspect = cam.aspect;
             var w = cam.transform.position; if (G.matWater) { var t = Game.waterT; if (t) t.position = new Vector3(Mathf.Round(w.x / 50) * 50, 0, Mathf.Round(w.z / 50) * 50); }
@@ -217,7 +227,7 @@ namespace Medieval
             c.worldToCameraMatrix = m.worldToCameraMatrix * R;
             var p = m.transform.position; transform.position = new Vector3(p.x, -p.y, p.z);
             var e = m.transform.eulerAngles; transform.eulerAngles = new Vector3(-e.x, e.y, 0);
-            c.projectionMatrix = Matrix4x4.Perspective(m.fieldOfView, m.aspect, 0.2f, 3200);
+            c.projectionMatrix = Matrix4x4.Perspective(m.fieldOfView, m.aspect, c.nearClipPlane, c.farClipPlane);
             var v = c.worldToCameraMatrix; var pp = v.MultiplyPoint(new Vector3(0, -0.05f, 0)); var pn = v.MultiplyVector(Vector3.up).normalized;
             c.projectionMatrix = c.CalculateObliqueMatrix(new Vector4(pn.x, pn.y, pn.z, -Vector3.Dot(pp, pn)));
             sd = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0;
@@ -246,7 +256,8 @@ namespace Medieval
             if(env==2){warm=0;Shader.SetGlobalFloat("_EnvOn",0);return;}
             bool indoor=G.sfx.Indoor>.55f;
             if((rig.focus-lastCapture).sqrMagnitude>28*28 || indoor!=underRoof){warm=0;underRoof=indoor;}
-            if (warm >= 6 && ++skip % (env==1?22:Enemies.Fight ? 8 : 5) != 0) return;
+            int interval=env==1?22:env==3?(Enemies.Fight?4:2):(Enemies.Fight?8:5);
+            if (warm >= 6 && ++skip % interval != 0) return;
             c.farClipPlane = rig.refl.enabled ? 450 : 180;
             lastCapture=rig.focus;transform.position = rig.focus + Vector3.up * (indoor?1.36f:1.7f); transform.rotation = Quaternion.identity;
             float sd = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0; Shader.SetGlobalFloat("_EnvOn", 0);
@@ -277,7 +288,8 @@ namespace Medieval
                 if(rt){b.Clear();rt.Release();Destroy(rt);rt=null;}
                 return;
             }
-            int w = rig.Target.width / 2, h = rig.Target.height / 2;
+            int h = Mathf.Min(540, rig.Target.height/2);
+            int w = Mathf.Max(1, Mathf.RoundToInt(h*(float)rig.Target.width/rig.Target.height));
             if (!rt || rt.width != w || rt.height != h)
             {
                 if(rt){rt.Release();Destroy(rt);} rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGBHalf) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "VolRT" }; rt.Create();
@@ -321,12 +333,12 @@ namespace Medieval
             if(eye.position.y<anchor.y-148 && eye.forward.y+vertical<=0 ||
                eye.position.y>anchor.y+148 && eye.forward.y-vertical>=0)return null;
             bool cheap=rig.postMode==1;
-            int shrink=cheap?4:2;
+            int shrink=Mathf.Max(cheap?4:2,Mathf.CeilToInt(src.height/720f));
             var target=RenderTexture.GetTemporary(src.width/shrink,src.height/shrink,0,RenderTextureFormat.ARGBHalf);
             target.filterMode=FilterMode.Bilinear;target.wrapMode=TextureWrapMode.Clamp;
             m.SetVector("_ViewX",eye.right*tan*c.aspect);m.SetVector("_ViewY",eye.up*tan);
             m.SetVector("_ViewFront",eye.forward);m.SetVector("_Bank",pos);
-            m.SetInt("_Samples",cheap?9:rig.postMode==2?25:17);
+            m.SetInteger("_Samples",cheap?9:rig.postMode==2?25:17);
             Graphics.Blit(src,target,m,6);return target;
         }
         void OnRenderImage(RenderTexture s, RenderTexture d)
@@ -337,6 +349,7 @@ namespace Medieval
             bool simple=rig.postMode==1, soft=rig.postMode==2;
             RenderTexture a=null;
             if(rig.contactMode!=1) {
+                m.SetFloat("_AOSamples",rig.contactMode==2?20:12);
                 a=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.R8);
                 a.filterMode=FilterMode.Bilinear;
                 Graphics.Blit(s,a,m,0);
@@ -360,9 +373,11 @@ namespace Medieval
             m.SetTexture("_AOTex", a ? (Texture)a : Texture2D.whiteTexture); m.SetTexture("_BloomTex", b1); m.SetTexture("_RayTex", r0);
             m.SetVector("_RayColor", rig.rayColor * 1.7f);
             var rd = c.transform.InverseTransformDirection(rig.lightDir); m.SetVector("_RayColorDir", rd); m.SetTexture("_VolTex", rig.vol && rig.vol.rt ? (Texture)rig.vol.rt : Texture2D.blackTexture); m.SetFloat("_VolOn", rig.vol && rig.vol.rt && rig.volumetric ? 1 : 0); m.SetVector("_VolColor", rig.volColor); m.SetFloat("_MistOn", rig.vol && rig.vol.rt ? 1 : 0);
-            m.SetFloat("_AOStrength",rig.contactMode==2?1.14f:ao);
+            m.SetFloat("_AOStrength",!a?0:rig.contactMode==2?1.1f:ao);
             m.SetFloat("_Bloom",bloom*(soft?1.07f:simple?.52f:.82f));
-            m.SetFloat("_Outline",outline*(soft?.28f:.49f));m.SetFloat("_Levels",soft?160:96);
+            m.SetFloat("_Outline",rig.pixelStyle?outline:soft?.08f:.17f);
+            m.SetFloat("_Levels",rig.pixelStyle?levels:255);
+            m.SetFloat("_PixelSize",rig.pixelStyle?Mathf.Max(1,Mathf.RoundToInt(h/360f)):1);
             m.SetFloat("_Wet", G.sky ? G.sky.rain : 0); m.SetFloat("_Underwater", 0); m.SetFloat("_LensRain", rig.lensRain); m.SetVector("_LensGore", rig.GoreV);
             Filters.Apply(m);
             var clouds=SkyBank(c,s,t);
