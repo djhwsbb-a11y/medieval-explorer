@@ -185,7 +185,7 @@ namespace Medieval
                 pl.heading += Mathf.Clamp(step,-720*dt,720*dt);
             }
             // 背向較遠的目標時先轉進起手姿勢，保留整段前踏時間。
-            return atkT > 0 || focus == null || stride <= 0 || !RootMove ||
+            return atkT > 0 || focus == null || stride <= 0 || Gap() <= reach*.78f || !RootMove ||
                    !pl.body.grounded || G.cam.firstPerson ||
                    Mathf.Abs(Mathf.DeltaAngle(pl.heading,attackYaw)) <= 18;
         }
