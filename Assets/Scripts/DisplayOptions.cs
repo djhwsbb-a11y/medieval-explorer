@@ -8,6 +8,7 @@ namespace Medieval
         const string DisplayModeKey="medieval_display_mode";
         const string OutputKey="medieval_output_height", StyleKey="medieval_pixel_style", WaterKey="medieval_water_quality";
         int outputHeight, waterQuality, pixelStyle;
+        Vector2Int desktopBeforeExclusive;
         static readonly int[] OutputHeights={0,720,900,1080,1440,2160};
         static readonly string[] Styles={"細緻","像素"};
         static readonly string[] WaterLevels={"低","中","高"};
@@ -76,8 +77,16 @@ namespace Medieval
             if(hasMode) displayMode=saved;
             if(hasMode || outputHeight>=0) ApplyOutput();
         }
-        static Vector2Int DesktopSize()
+        Vector2Int DesktopSize()
         {
+            // 獨佔全螢幕會改變系統目前的顯示模式，保留切換前的桌面尺寸。
+            if(Screen.fullScreenMode==FullScreenMode.ExclusiveFullScreen)
+            {
+                if(desktopBeforeExclusive.x>0) return desktopBeforeExclusive;
+                // 遊戲直接以獨佔模式啟動時，從目前螢幕支援的模式取得最大尺寸。
+                var modes=Screen.resolutions;
+                if(modes.Length>0) return new Vector2Int(modes[modes.Length-1].width,modes[modes.Length-1].height);
+            }
             var monitor=Screen.mainWindowDisplayInfo;
             if(monitor.width>0 && monitor.height>0) return new Vector2Int(monitor.width,monitor.height);
             var resolution=Screen.currentResolution;
@@ -92,10 +101,13 @@ namespace Medieval
         void ApplyOutput()
         {
             var mode=DisplayModes[displayMode].mode;
+            var desktop=DesktopSize();
+            if(mode==FullScreenMode.ExclusiveFullScreen && Screen.fullScreenMode!=mode)
+                desktopBeforeExclusive=desktop;
             if(outputHeight<0) Screen.fullScreenMode=mode;
             else
             {
-                var size=OutputSize(DesktopSize());
+                var size=OutputSize(desktop);
                 Screen.SetResolution(size.x,size.y,mode);
             }
         }
