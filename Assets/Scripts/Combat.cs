@@ -151,13 +151,13 @@ namespace Medieval
             return angle < (G.cam.firstPerson ? 48 : 82) && Enemies.MeleeSight(p,focus);
         }
 
-        void AimMelee(float range)
+        void AimMelee(float range, float approach)
         {
             reach = range;
             if (pl.mount) { focus = null; return; }
             // 揮刀中途不換人，下一刀才重新選擇視線內的目標。
-            if (atkT < 0 || !KeepFocus())
-                focus = Enemies.Near(pl.transform.position, G.cam.yaw, reach+1.05f, G.cam.firstPerson ? 32 : 58);
+            if (atkT < 0 || !KeepFocus() || Gap() > reach+approach)
+                focus = Enemies.Near(pl.transform.position, G.cam.yaw, reach+approach, G.cam.firstPerson ? 32 : 58);
             attackYaw = focus != null ? Yaw(focus.pos-pl.transform.position) : G.cam.yaw;
         }
 
@@ -194,8 +194,8 @@ namespace Medieval
         /// 踢擊：把舉盾或貼身的敵人踢開
         void Kick()
         {
-            AimMelee(1.7f);
             stride = .22f;
+            AimMelee(1.7f,stride);
             pl.EndDraw();
             atkT = 0;
             struck = struck2 = queued = heavyAtk = whooshed = whooshed2 = false;
@@ -213,7 +213,7 @@ namespace Medieval
             if (atkT < 0) combo = 0;
             var arm = Gear.Arms[Mathf.Clamp(pl.look.arm, 0, Gear.Arms.Length - 1)];
             var stat = Of(w);
-            AimMelee(stat.range * arm.reach);
+            AimMelee(stat.range * arm.reach, w == Weapon.None ? 0 : 1.05f);
             kicking = heavyAtk = false;
             clipNow = w == Weapon.None || pl.mount ? null : PickClip(w, heavyIn);
             if (clipNow != null && !Motion.All.ContainsKey(clipNow)) clipNow = w == Weapon.Halberd ? "G1" : "M1";
