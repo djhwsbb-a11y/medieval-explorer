@@ -1,0 +1,81 @@
+Shader "Medieval/PixelWater"
+{
+    SubShader
+    {
+        Tags { "RenderType"="Transparent" "Queue"="Transparent-50" }
+        Pass
+        {
+            ZWrite Off Cull Off
+            Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 4.0
+            #include "PixelCommon.cginc"
+            UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
+            sampler2D _ReflTex; float _ReflOn; float4 _Rip[48]; int _RipN; float _RainK;
+            // 雨滴漣漪：每個格子輪流落下一滴，向外擴散
+            float3 RainRing(float2 p, float cs, float off)
+            {
+                p /= cs; float2 id = floor(p); float3 o = 0; float h = Hash21(id + off); float t = frac(_PixTime * (0.9 + 0.5 * h) + h * 7); float2 c = float2(Hash21(id * 1.7 + off + 3), Hash21(id * 2.3 + off + 9)) * 0.5 + 0.25; float2 d = frac(p) - c; float r = length(d), R = t * 0.42; float a = smoothstep(0.055, 0.0, abs(r - R)) * (1 - t) * step(Hash21(id * 3.1 + off + floor(_PixTime * (0.9 + 0.5 * h) + h * 7)), _RainK); return float3(d / max(r, 0.01) * a, a);
+            }
+            struct v2f { float4 pos : SV_POSITION; float3 wp : TEXCOORD0; float4 sp : TEXCOORD1; };
+            v2f vert(float4 v : POSITION)
+            {
+                v2f o;
+                o.wp = mul(unity_ObjectToWorld, v).xyz;
+                o.pos = UnityWorldToClipPos(o.wp);
+                o.sp = ComputeScreenPos(o.pos);
+                o.sp.z = -mul(UNITY_MATRIX_V, float4(o.wp, 1)).z;
+                return o;
+            }
+            float4 frag(v2f i) : SV_Target
+            {
+                float d = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.sp)));
+                float3 v = i.wp - _WorldSpaceCameraPos;
+                float dist = length(v);
+                float thick = max(0, d - i.sp.z) * abs(v.y) / max(dist, 0.01) * 1.0;
+                float2 q = i.wp.xz;
+                float t = _PixTime;
+                float2 swell=sin(float2(dot(q,float2(1.55,.87)),dot(q,float2(-.84,2.31)))+float2(1.2,1.55)*t);
+                float2 chop=sin(q.yx*float2(7.4,6.2)+swell*1.5-t*2.2);
+                float2 slope=(swell*.075+chop*.032*saturate(1-dist*.015))*(1+.32*_RainK);
+                float w = VNoise(q * 0.45 + float2(t * 0.35, t * 0.12)) + VNoise(q * float2(0.9, 1.3) - float2(t * 0.22, t * 0.41));
+                float3 rp = 0; float rf = 0; if (dist < 110)
+                {
+                    float2 wq = i.wp.xz;
+                    [loop] for (int k = 0; k < _RipN; k++) { float4 rr = _Rip[k]; float2 dl = wq - rr.xy; float l = length(dl), R = 0.15 + rr.z * (1.1 + rr.w * 0.8), x = l - R; if (abs(x) > 1.4) continue; float am = min(rr.w, 1.6) * exp(-rr.z * 1.25) * exp(-x * x * 5.5); float s = sin(x * 11) + .28 * sin(x * 19 + rr.z); rp.xy += dl / max(l, 0.05) * s * am; rf += am * step(0.55, s) * saturate(rr.w * 1.4 - rr.z * 0.6); }
+                    if (_RainK > 0.01) { float nk = saturate(1.3 - dist / 45); rp += (RainRing(i.wp.xz, 0.55, 0) + RainRing(i.wp.xz + 0.27, 0.42, 41) + RainRing(i.wp.xz * 0.9 + 3.1, 0.75, 83)) * nk; }
+                }
+                w += (rp.x + rp.y) * 0.9;
+                float depth = saturate(thick / 7);
+                depth = floor(depth * 16 + Bayer(i.pos.xy)) / 16;
+                float3 c = lerp(float3(0.36, 0.72, 0.74), float3(0.10, 0.30, 0.52), depth);
+                float fres = pow(1 - saturate(abs(v.y) / max(dist, 0.01)), 2.2);
+                float3 sky = lerp(_PixFogCol.rgb, _AmbSky.rgb * 1.5, 0.35);
+                float day = 1 - _PixNight * 0.75;
+                c = c * (_AmbSky.rgb * 0.75 + _SunColor.rgb * 0.55 * saturate(_SunDirW.y + 0.3));
+                slope+=float2(.21,.14)*(w-1)+rp.xy*.42;
+                slope*=saturate(1.15-dist/690);
+                float2 ruv=clamp(i.sp.xy/i.sp.w+slope*float2(.043,.086)*saturate(thick*2),.002,.998);
+                float3 refl = lerp(sky, tex2Dlod(_ReflTex, float4(ruv, 0, 0)).rgb, _ReflOn);
+                c = lerp(c, refl, saturate(0.16 + 0.80 * fres));
+                float nearK = saturate(1 - dist / 420);
+                c += smoothstep(1.18, 1.55, w) * 0.08 * day * nearK;
+                // 陽光碎波
+                float3 r = reflect(v / dist, normalize(float3(slope.x,1,slope.y)));
+                float sp = pow(saturate(dot(r, _SunDirW.xyz)), 60);
+                c += _SunColor.rgb * sp*(.38+1.17*sp)*(1-.82*_Overcast);
+                c += (rp.z * 0.30 + max(0, rp.x + rp.y) * 0.16) * (0.25 + 0.75 * day); c = lerp(c, float3(0.93, 0.97, 1) * (0.35 + 0.65 * day), saturate(rf) * 0.7);
+                // 岸邊泡沫
+                float foam = step(thick, 0.22 + 0.30 * VNoise(q * 1.2 + t * 0.5)) + step(abs(thick - 1.0 - 0.35 * sin(t * 1.1 + q.x * 0.2)), 0.10) * step(0.5, VNoise(q * 0.8));
+                foam *= smoothstep(1.8, 4.0, dist); // 自己泡在水裡的手腳旁邊不算岸邊
+                c = lerp(c, float3(0.92, 0.97, 1) * (0.35 + 0.65 * day), saturate(foam) * nearK * 0.85);
+                float a = lerp(0.62, 0.95, saturate(thick / 4));
+                a = max(a, saturate(foam));
+                return float4(PixFogApply(c, i.wp), a);
+            }
+            ENDCG
+        }
+    }
+}
