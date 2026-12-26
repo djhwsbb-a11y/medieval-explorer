@@ -354,7 +354,8 @@ namespace Medieval
                 int aoHeight = Mathf.Min(h,rig.contactMode==2 ? 1080 : 720);
                 int aoWidth = Mathf.RoundToInt(aoHeight*(float)w/h);
                 a=RenderTexture.GetTemporary(aoWidth,aoHeight,0,RenderTextureFormat.R8);
-                a.filterMode=FilterMode.Bilinear;
+                a.filterMode=FilterMode.Point;
+                m.SetVector("_AOSize",new Vector4(aoWidth,aoHeight,1f/aoWidth,1f/aoHeight));
                 Graphics.Blit(s,a,m,0);
             }
             var b0 = RenderTexture.GetTemporary(w / 2, h / 2, 0, RenderTextureFormat.ARGBHalf); var b1 = RenderTexture.GetTemporary(w / 4, h / 4, 0, RenderTextureFormat.ARGBHalf); var b2 = RenderTexture.GetTemporary(w / 4, h / 4, 0, RenderTextureFormat.ARGBHalf);

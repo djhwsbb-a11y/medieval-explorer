@@ -6,7 +6,7 @@ Shader "Hidden/Medieval/PixelPost"
     sampler2D _MainTex; float4 _MainTex_TexelSize;
     UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
     sampler2D _AOTex, _BloomTex, _RayTex, _VolTex; float4 _VolTex_TexelSize; float _VolOn, _MistOn; float4 _VolColor;
-    float _AOSamples; sampler2D _SkyBank; float _ShowBank;
+    float _AOSamples; float4 _AOSize; sampler2D _SkyBank; float _ShowBank;
     float2 _Tan;
     float4 _SunUV;   // xy 位置, z 強度, w 長寬比
     float4 _RayColor, _RayColorDir;
@@ -169,12 +169,21 @@ Shader "Hidden/Medieval/PixelPost"
                 float d = D(uv);
                 float2 ex=float2(e.x,0), ey=float2(0,e.y);
                 float4 dz=float4(D(uv+ex),D(uv-ex),D(uv+ey),D(uv-ey))-d;
-                // 跟輪廓共用深度，阻止陰影跨越城牆、人物與天空的邊界。
+                // 先比較各遮蔽格中心的深度，再混合，避免低解析度遮蔽跨過輪廓。
                 [branch] if (_AOStrength>0){
-                    float4 weights=saturate(1-abs(dz)/(.055+.018*d));
-                    float4 taps=float4(tex2D(_AOTex,uv+ex).r,tex2D(_AOTex,uv-ex).r,
-                                       tex2D(_AOTex,uv+ey).r,tex2D(_AOTex,uv-ey).r);
-                    float ao=(tex2D(_AOTex,uv).r+dot(taps,weights))/(1+dot(weights,1));
+                    float2 texel=uv*_AOSize.xy-.5;
+                    float2 f=frac(texel);
+                    float2 a=(floor(texel)+.5)*_AOSize.zw;
+                    float2 b=a+_AOSize.zw;
+                    a=clamp(a,.5*_AOSize.zw,1-.5*_AOSize.zw);
+                    b=clamp(b,.5*_AOSize.zw,1-.5*_AOSize.zw);
+                    float2 c01=float2(a.x,b.y), c10=float2(b.x,a.y);
+                    float4 delta=float4(D(a),D(c10),D(c01),D(b))-d;
+                    float4 weights=float4((1-f.x)*(1-f.y),f.x*(1-f.y),(1-f.x)*f.y,f.x*f.y);
+                    weights*=saturate(1-abs(delta)/(.055+.018*d));
+                    float4 taps=float4(tex2D(_AOTex,a).r,tex2D(_AOTex,c10).r,
+                                       tex2D(_AOTex,c01).r,tex2D(_AOTex,b).r);
+                    float ao=1-dot(1-taps,weights)/max(.01,dot(weights,1));
                     c *= 1 - float3(.58,.56,.44)*(1-ao)*_AOStrength;
                 }
                 float h=dz.x+dz.y, v=dz.z+dz.w;
