@@ -78,10 +78,33 @@ namespace Medieval
         static SB TimberBridge(BridgeSeg s, int idx)
         {
             var b = new SB(); float ln = Len2(s); var r = new Rng(idx * 17 + 3); const float W = 2.9f; float Y(float z) { return s.Y(Math.Max(0, Math.Min(1, z / ln))) - s.a.y; } float wl = Water - s.a.y; Vector3 P(float x, float y, float z) { return new Vector3(x, y, z); }
-            // 碰撞用的平整橋面（看不到的薄片由木板蓋住）
-            int dn = (int)(ln / 2.5f); for (int i = -1; i <= dn; i++) { float z0 = i < 0 ? -2 : i * ln / dn, z1 = i < 0 ? 0 : i == dn ? ln + 2 : (i + 1) * ln / dn; b.Tint(0x4a3828); b.Face(P(-W, Y(z0) - .10f, z0), P(-W, Y(z1) - .10f, z1), P(W, Y(z1) - .10f, z1), P(W, Y(z0) - .10f, z0), P(0, 1, 0), L.Plank); }
+            // 橋底只遮住板縫。碰撞沿板面連續鋪到兩岸，避免腳踩進板縫或陷到橋底。
+            const float plankCenter = -.05f, thickness = .12f, top = plankCenter + thickness / 2;
+            b.solid = false;
+            b.Tint(0x4a3828);
+            b.proxy = new MB();
+            int dn = Math.Max(1, (int)(ln / 2.5f));
+            for (int i = -1; i <= dn; i++)
+            {
+                float z0 = i < 0 ? -2 : i * ln / dn, z1 = i == dn ? ln + 2 : (i + 1) * ln / dn;
+                float y0 = Y(z0), y1 = Y(z1);
+                b.Face(P(-W, y0 - .10f, z0), P(-W, y1 - .10f, z1),
+                    P(W, y1 - .10f, z1), P(W, y0 - .10f, z0), Vector3.up, L.Plank);
+                b.proxy.Face(P(-W, y0 + top, z0), P(-W, y1 + top, z1),
+                    P(W, y1 + top, z1), P(W, y0 + top, z0), Vector3.up, L.Plank);
+            }
             // 一片一片的橋板，長短與顏色都不同
-            int pc = (int)((ln + 3) / .46f); b.solid = false; for (int i = 0; i < pc; i++) { float z = -1.4f + i * .46f, y = Y(z); int sh = 150 + r.Int(60); b.tint = new Color32((byte)sh, (byte)(sh * .80f), (byte)(sh * .60f), 255); float tilt = (Y(z + .2f) - Y(z - .2f)) / .4f; b.Push(Mat.T(r.Range(-.08f, .08f), y - .05f, z) * Mat.RX(-tilt * 57.3f) * Mat.RY(r.Range(-1.2f, 1.2f))); b.Box(0, 0, 0, W * 2 + r.Range(.1f, .4f), .12f, .42f, L.Plank); b.Pop(); }
+            int pc = (int)((ln + 3) / .46f);
+            for (int i = 0; i < pc; i++)
+            {
+                float z = -1.4f + i * .46f, y = Y(z);
+                int sh = 150 + r.Int(60);
+                b.tint = new Color32((byte)sh, (byte)(sh * .80f), (byte)(sh * .60f), 255);
+                float tilt = (Y(z + .2f) - Y(z - .2f)) / .4f;
+                b.Push(Mat.T(r.Range(-.08f, .08f), y + plankCenter, z) * Mat.RX(-tilt * 57.3f) * Mat.RY(r.Range(-1.2f, 1.2f)));
+                b.Box(0, 0, 0, W * 2 + r.Range(.1f, .4f), thickness, .42f, L.Plank);
+                b.Pop();
+            }
             b.solid = true;
             int nb = Math.Max(2, (int)Math.Round(ln / 6.5f)); for (int i = 0; i < nb; i++) for (int k = -1; k <= 1; k++) { float z0 = i * ln / nb, z1 = (i + 1) * ln / nb; b.solid = false; b.Tint(0x6a4a30); b.Limb(P(k * 2.2f, Y(z0) - .36f, z0 - .1f), P(k * 2.2f, Y(z1) - .36f, z1 + .1f), .30f, .36f, .30f, .36f, L.Bark); b.solid = true; }
             for (int i = 0; i <= nb; i++)

@@ -6,12 +6,12 @@ Shader "Hidden/Medieval/PixelPost"
     sampler2D _MainTex; float4 _MainTex_TexelSize;
     UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
     sampler2D _AOTex, _BloomTex, _RayTex, _VolTex; float4 _VolTex_TexelSize; float _VolOn, _MistOn; float4 _VolColor;
-    float4 _AOTex_TexelSize; sampler2D _SkyBank; float _ShowBank;
+    float _AOSamples; float4 _AOSize; sampler2D _SkyBank; float _ShowBank;
     float2 _Tan;
     float4 _SunUV;   // xy 位置, z 強度, w 長寬比
     float4 _RayColor, _RayColorDir;
     float2 _BlurDir;
-    float _Outline, _Levels, _Underwater, _AOStrength, _Bloom, _Wet;
+    float _Outline, _Levels, _PixelSize, _Underwater, _AOStrength, _Bloom, _Wet;
     float3 Src(float2 uv) { return Finite(tex2Dlod(_MainTex, float4(uv, 0, 0)).rgb, 0); }
     float D(float2 uv) { return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture, float4(uv, 0, 0))); }
     float3 VP(float2 uv) { float d = D(uv); return float3((uv * 2 - 1) * _Tan * d, d); }
@@ -39,16 +39,17 @@ Shader "Hidden/Medieval/PixelPost"
                 float rad = 1.3;
                 float ang = Bayer(i.uv / e) * 6.2832;
                 float occ = 0;
-                for (int k = 0; k < 12; k++)
+                [loop] for (int k = 0; k < (int)_AOSamples; k++)
                 {
-                    float t = (k + 0.6) / 12.0;
+                    float t = (k + 0.6) / _AOSamples;
+                    t = lerp(t, t*t, .45);
                     float a = ang + k * 2.39996;
                     float2 o = float2(cos(a), sin(a)) * min(0.09, rad * t / (p.z * 2 * _Tan.y)) * float2(_Tan.y / _Tan.x, 1);
                     float3 v = VP(i.uv + o) - p;
                     float len = length(v) + 1e-4;
                     occ += saturate(dot(n, v) / len - 0.12) * saturate(1.6 - len / rad);
                 }
-                float ao = saturate(1 - occ / 12 * 2.3);
+                float ao = saturate(1 - occ / _AOSamples * 2.3);
                 return lerp(ao, 1, saturate((p.z - 120) / 140));
             }
             ENDCG
@@ -158,16 +159,34 @@ Shader "Hidden/Medieval/PixelPost"
             }
             float4 frag(v2f_img i) : SV_Target
             {
+                // 像素模式將後製對齊同一格中心，介面仍以輸出解析度繪製。
+                float2 grid=ceil(_MainTex_TexelSize.zw/_PixelSize);
+                i.uv=(floor(i.uv*grid)+.5)/grid;
                 float2 uv = i.uv; float4 lens = 0; if (_LensRain > 0.01) { float2 lp = float2(uv.x * _MainTex_TexelSize.z * _MainTex_TexelSize.y, uv.y); lens = Beads(lp, 6, _LensRain * 0.15, 0) + Beads(lp + 3.3, 12, _LensRain * 0.15, 23) * float4(0.7, 0.7, 0.7, 0.8) + Runs(lp, 5.5, _LensRain * 0.55, 3) + Runs(lp + 0.37, 9, _LensRain * 0.35, 19); uv = clamp(uv - lens.xy * 0.055, 0.002, 0.998); }
                 float gm = 0; if (_LensGore.x > 0.01) { float2 gp = float2(i.uv.x * _MainTex_TexelSize.z * _MainTex_TexelSize.y, i.uv.y); float3 g1 = Gore(gp, i.uv, 3.1, _LensGore.x * 0.60, 0), g2 = Gore(gp, i.uv, 7.3, _LensGore.x * 0.42, 13.7), g3 = Gore(gp, i.uv, 17, _LensGore.x * 0.30, 31.1); gm = max(max(g1.z, g2.z), g3.z) * saturate(_LensGore.x * 2.6); uv = clamp(uv - (g1.xy + g2.xy) * 0.012, 0.002, 0.998); }
                 float2 e = _MainTex_TexelSize.xy;
                 float4 src = tex2D(_MainTex, uv); float3 c = Good(src.rgb) ? src.rgb : (Src(uv + float2(e.x, 0)) + Src(uv - float2(e.x, 0)) + Src(uv + float2(0, e.y)) + Src(uv - float2(0, e.y))) * 0.25; float solid = src.a;
                 float d = D(uv);
-                float2 a = _AOTex_TexelSize.xy;
-                float ao = (tex2D(_AOTex, uv + a * float2(1, 1)).r + tex2D(_AOTex, uv + a * float2(-1, 1)).r + tex2D(_AOTex, uv + a * float2(1, -1)).r + tex2D(_AOTex, uv + a * float2(-1, -1)).r) * 0.25;
-                c *= lerp(float3(1, 1, 1), lerp(float3(0.42, 0.44, 0.56), float3(1, 1, 1), ao), _AOStrength);
-                float h = D(uv + float2(e.x, 0)) + D(uv - float2(e.x, 0)) - 2 * d;
-                float v = D(uv + float2(0, e.y)) + D(uv - float2(0, e.y)) - 2 * d;
+                float2 ex=float2(e.x,0), ey=float2(0,e.y);
+                float4 dz=float4(D(uv+ex),D(uv-ex),D(uv+ey),D(uv-ey))-d;
+                // 先比較各遮蔽格中心的深度，再混合，避免低解析度遮蔽跨過輪廓。
+                [branch] if (_AOStrength>0){
+                    float2 texel=uv*_AOSize.xy-.5;
+                    float2 f=frac(texel);
+                    float2 a=(floor(texel)+.5)*_AOSize.zw;
+                    float2 b=a+_AOSize.zw;
+                    a=clamp(a,.5*_AOSize.zw,1-.5*_AOSize.zw);
+                    b=clamp(b,.5*_AOSize.zw,1-.5*_AOSize.zw);
+                    float2 c01=float2(a.x,b.y), c10=float2(b.x,a.y);
+                    float4 delta=float4(D(a),D(c10),D(c01),D(b))-d;
+                    float4 weights=float4((1-f.x)*(1-f.y),f.x*(1-f.y),(1-f.x)*f.y,f.x*f.y);
+                    weights*=saturate(1-abs(delta)/(.055+.018*d));
+                    float4 taps=float4(tex2D(_AOTex,a).r,tex2D(_AOTex,c10).r,
+                                       tex2D(_AOTex,c01).r,tex2D(_AOTex,b).r);
+                    float ao=1-dot(1-taps,weights)/max(.01,dot(weights,1));
+                    c *= 1 - float3(.58,.56,.44)*(1-ao)*_AOStrength;
+                }
+                float h=dz.x+dz.y, v=dz.z+dz.w;
                 float th = 0.10 + d * 0.035;
                 float edge = step(th, max(h, v)) * saturate(1 - d / 380) * _Outline * (0.18 + 0.82 * solid);
                 c *= 1 - 0.45 * edge;

@@ -48,22 +48,27 @@ Shader "Medieval/PixelWater"
                     if (_RainK > 0.01) { float nk = saturate(1.3 - dist / 45); rp += (RainRing(i.wp.xz, 0.55, 0) + RainRing(i.wp.xz + 0.27, 0.42, 41) + RainRing(i.wp.xz * 0.9 + 3.1, 0.75, 83)) * nk; }
                 }
                 w += (rp.x + rp.y) * 0.9;
-                float depth = saturate(thick / 7);
-                depth = floor(depth * 16 + Bayer(i.pos.xy)) / 16;
-                float3 c = lerp(float3(0.36, 0.72, 0.74), float3(0.10, 0.30, 0.52), depth);
-                float fres = pow(1 - saturate(abs(v.y) / max(dist, 0.01)), 2.2);
+                float depth = 1-exp2(-thick*.48);
+                float3 c = lerp(float3(.29,.49,.46), float3(.065,.18,.23), depth);
                 float3 sky = lerp(_PixFogCol.rgb, _AmbSky.rgb * 1.5, 0.35);
                 float day = 1 - _PixNight * 0.75;
                 c = c * (_AmbSky.rgb * 0.75 + _SunColor.rgb * 0.55 * saturate(_SunDirW.y + 0.3));
                 slope+=float2(.21,.14)*(w-1)+rp.xy*.42;
                 slope*=saturate(1.15-dist/690);
-                float2 ruv=clamp(i.sp.xy/i.sp.w+slope*float2(.043,.086)*saturate(thick*2),.002,.998);
-                float3 refl = lerp(sky, tex2Dlod(_ReflTex, float4(ruv, 0, 0)).rgb, _ReflOn);
-                c = lerp(c, refl, saturate(0.16 + 0.80 * fres));
+                float3 normal=normalize(float3(slope.x,1,slope.y));
+                float3 viewRay=v/max(dist,.001);
+                float fres=pow(1-saturate(abs(dot(viewRay,normal))),4);
+                // 把波面斜率轉入鏡頭方向，旋轉鏡頭時足跡仍向外推開倒影。
+                float2 offset=mul((float3x3)UNITY_MATRIX_V,float3(slope.x,0,slope.y)).xy;
+                float2 ruv=i.sp.xy/i.sp.w+offset*float2(.036,.065)*saturate(thick*2);
+                float2 edge=min(ruv,1-ruv);
+                float weight=_ReflOn*smoothstep(0,.04,min(edge.x,edge.y));
+                float3 refl=lerp(sky,tex2Dlod(_ReflTex,float4(saturate(ruv),0,0)).rgb,weight);
+                c=lerp(c,refl,.105+.86*fres);
                 float nearK = saturate(1 - dist / 420);
                 c += smoothstep(1.18, 1.55, w) * 0.08 * day * nearK;
                 // 陽光碎波
-                float3 r = reflect(v / dist, normalize(float3(slope.x,1,slope.y)));
+                float3 r = reflect(viewRay, normal);
                 float sp = pow(saturate(dot(r, _SunDirW.xyz)), 60);
                 c += _SunColor.rgb * sp*(.38+1.17*sp)*(1-.82*_Overcast);
                 c += (rp.z * 0.30 + max(0, rp.x + rp.y) * 0.16) * (0.25 + 0.75 * day); c = lerp(c, float3(0.93, 0.97, 1) * (0.35 + 0.65 * day), saturate(rf) * 0.7);
@@ -71,7 +76,7 @@ Shader "Medieval/PixelWater"
                 float foam = step(thick, 0.22 + 0.30 * VNoise(q * 1.2 + t * 0.5)) + step(abs(thick - 1.0 - 0.35 * sin(t * 1.1 + q.x * 0.2)), 0.10) * step(0.5, VNoise(q * 0.8));
                 foam *= smoothstep(1.8, 4.0, dist); // 自己泡在水裡的手腳旁邊不算岸邊
                 c = lerp(c, float3(0.92, 0.97, 1) * (0.35 + 0.65 * day), saturate(foam) * nearK * 0.85);
-                float a = lerp(0.62, 0.95, saturate(thick / 4));
+                float a = lerp(.34,.96,max(depth,fres));
                 a = max(a, saturate(foam));
                 return float4(PixFogApply(c, i.wp), a);
             }

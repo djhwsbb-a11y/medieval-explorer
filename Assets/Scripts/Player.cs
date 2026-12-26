@@ -6,7 +6,7 @@ namespace Medieval
     {
         public Body body; public Rig rig; public Mount mount; public float heading;
         public Horse lastHorse; public Dragon lastDragon;
-        public Combat combat; public float faceYaw, faceT; public Vector3 shove;
+        public Combat combat; public Vector3 shove;
         bool shownFP; float airT, turnV; public Interact current;
 
         public static Player Spawn(Vector3 p)
@@ -87,16 +87,27 @@ namespace Medieval
                 float ac = want > cur ? Mathf.Lerp(6.5f,run?8f:9f,IK.S(.3f,2.5f,cur)) : want < .1f ? Mathf.Lerp(10,16,IK.S(2,7,cur)) : 14; cur = Mathf.MoveTowards(cur, want, ac * dt); h = Quaternion.Euler(0, heading, 0) * Vector3.forward * cur;
             }
             else h = Vector3.MoveTowards(h, target, (combat.Rolling ? 90 : body.grounded ? (combat.Strafe?20:12) : body.water ? 9 : 7) * dt);
-            faceT -= dt; if (faceT > 0 && !G.cam.firstPerson) { heading = Mathf.MoveTowardsAngle(heading, faceYaw, 720 * dt); }
             shove = Vector3.Lerp(shove, Vector3.zero, 1 - Mathf.Exp(-9 * dt)); body.vel.x = h.x; body.vel.z = h.z; var extra = shove; if (extra.sqrMagnitude > 0.01f && body.grounded) body.cc.Move(extra * dt);
             bool jumped = false;
             if (G.Playing && !combat.dead && !combat.Rolling && Input.GetKeyDown(KeyCode.Space) && (body.grounded || airT < 0.12f || body.water)) { body.vel.y = body.water ? 5.5f : 8.4f; body.grounded = false; body.water = false; jumped = true; airT = 1; G.sfx.Step(transform.position, body.onTerrain, .9f, .92f, true); G.sfx.Play(G.sfx.cloth, .25f); }
             bool was = body.grounded; float fall = body.vel.y; var before = transform.position;
             body.Step(dt, !jumped);
-            if (!was && body.grounded && fall < -9) { anim.land = Mathf.Clamp01(-fall / 16); G.sfx.Play(G.sfx.land, 0.55f); G.sfx.Step(transform.position, body.onTerrain, 1.2f, .85f, true); if (look.armor >= 2) G.sfx.Play(G.sfx.mail, .3f); G.fx.Dust(transform.position, 8); }
+            var p = transform.position;
+            bool wet = p.y < .04f && WorldMap.Height(p.x,p.z) < 0;
+            if (wet && !fpWet)
+            {
+                // 在實際穿過水面的位置產生水冠，落差決定水花大小。
+                float t = Mathf.InverseLerp(before.y, p.y, 0);
+                var hit = Vector3.Lerp(before, p, t);
+                hit.y = .04f;
+                G.fx.Splash(hit, Mathf.Clamp(4 + Mathf.RoundToInt(-fall*.6f), 4, 15));
+            }
+            fpWet = wet;
+            if (!was && body.grounded && fall < -9) { anim.land = Mathf.Clamp01(-fall / 16); G.sfx.Play(G.sfx.land, 0.55f); G.sfx.Step(transform.position, body.onTerrain, 1.2f, .85f, true); if (look.armor >= 2) G.sfx.Play(G.sfx.mail, .3f); if (!wet) G.fx.Dust(transform.position, 8); }
             airT = body.grounded || body.water ? 0 : airT + dt;
             var mvd = transform.position - before; mvd.y = 0; float real = mvd.magnitude / dt, sp0 = new Vector2(body.vel.x, body.vel.z).magnitude; if (sp0 > 1 && real < sp0 * 0.5f) { float k = Mathf.Lerp(1, Mathf.Max(real, 0.6f) / sp0, 1 - Mathf.Exp(-9 * dt)); body.vel.x *= k; body.vel.z *= k; }
-            if (combat.Strafe && !G.cam.firstPerson) heading = Mathf.LerpAngle(heading, G.cam.yaw, 1 - Mathf.Exp(-14 * dt)); else if (combat.Rolling && !G.cam.firstPerson) { float ry = Mathf.Atan2(combat.RollDir.x, combat.RollDir.z) * Mathf.Rad2Deg ; heading = Mathf.LerpAngle(heading, ry, 1 - Mathf.Exp(-20 * dt)); }
+            if (combat.RootMove) turnV = 0;
+            else if (combat.Strafe && !G.cam.firstPerson) heading = Mathf.LerpAngle(heading, G.cam.yaw, 1 - Mathf.Exp(-14 * dt)); else if (combat.Rolling && !G.cam.firstPerson) { float ry = Mathf.Atan2(combat.RollDir.x, combat.RollDir.z) * Mathf.Rad2Deg ; heading = Mathf.LerpAngle(heading, ry, 1 - Mathf.Exp(-20 * dt)); }
             else if (!free && f.sqrMagnitude > 0.01f) heading = Mathf.LerpAngle(heading, Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg, 1 - Mathf.Exp(-12 * dt));
             if (G.cam.firstPerson) heading = G.cam.yaw;
             transform.rotation = Quaternion.Euler(0, heading, 0);
@@ -146,29 +157,57 @@ namespace Medieval
         }
         void Foot(float run)
         {
-            var p = transform.position; if (p.y < 0.05f && body.onTerrain) { G.sfx.Step(p, true, .5f + .3f * run, 1, true); G.fx.Splash(new Vector3(p.x, 0.05f, p.z), 5); return; }
+            var p = transform.position;
+            if (fpWet && body.grounded)
+            {
+                G.sfx.Step(p, true, .5f + .3f * run, 1, true);
+                leftWake = !leftWake;
+                p += transform.right * (leftWake ? .14f : -.14f) + transform.forward*.16f;
+                p.y = .05f;
+                G.fx.Splash(p, 3 + Mathf.RoundToInt(4*run));
+                return;
+            }
             bool hard = !body.onTerrain || WorldMap.W1At(p.x, p.z).a > 90; G.sfx.Step(p, body.onTerrain, .50f + .34f * run, 1 + .04f * run, true); if (look.armor >= 2) G.sfx.Play(G.sfx.mail, 0.07f + 0.10f * run); else G.sfx.Play(G.sfx.leather, 0.05f + 0.06f * run); if (run > 0.5f && !hard) G.fx.Dust(p, 1);
         }
-        /// 攻擊時由腳步推動身體：不穿牆、不穿過敵人
-        void RootStep(Vector3 d)
+        /// 出手前沿攻擊方向前踏，保留牆面與敵人體積的限制。
+        public void RootStep(Vector3 d)
         {
             if (!body.grounded || mount) return; var p = transform.position; foreach (var f in Enemies.active) { if (f.Dead || f.asleep) continue; var q = f.pos - p; if (Mathf.Abs(q.y) > 2) continue; q.y = 0; float m = f.radius + (G.cam.firstPerson ? f.beast ? .75f : 1f : .55f), l = q.magnitude; if (l < 1e-3f) continue; var n = q / l; float into = Vector3.Dot(d, n), room = Mathf.Max(0, l - m); if (into > room) d -= n * (into - room); }
-            body.cc.Move(d); var t = transform.position; if (body.onTerrain) { float g = WorldMap.Height(t.x, t.z); if (Mathf.Abs(g - t.y) < .5f) { transform.position = new Vector3(t.x, g, t.z); Physics.SyncTransforms(); } }
+            body.cc.Move(d);
+            if (!body.onTerrain) return;
+            // 移步跨上低階或地板時，貼地也要經過碰撞檢查。
+            var t = transform.position;
+            float dy = WorldMap.Height(t.x, t.z) - t.y;
+            if (Mathf.Abs(dy) < .5f) body.cc.Move(Vector3.up * dy);
         }
         void Animate(float dt)
         {
             DrawTick(dt); rig.root.localPosition = Vector3.zero; rig.root.localRotation = Quaternion.identity; anim.roll = combat.Rolling ? combat.rollT : -1; anim.fp = shownFP; anim.lookPitch = combat.Aiming ? Mathf.Clamp(G.cam.pitch, -50, 50) : Mathf.Clamp(G.cam.pitch * 0.5f, -30, 32) * (G.cam.firstPerson ? 1 : 0.4f); anim.lookYaw = Mathf.Clamp(Mathf.DeltaAngle(heading, G.cam.yaw), -60, 60) * 0.35f;
-            anim.onRoot ??= RootStep; if (rig.face) rig.face.angry = Enemies.Fight && drawn; anim.Tick(dt, combat.RootMove ? runOut : body.vel, heading, body.water ? HumanAnim.Mode.Swim : airT > 0.12f ? HumanAnim.Mode.Air : HumanAnim.Mode.Ground, body.onTerrain);
+            if (rig.face) rig.face.angry = Enemies.Fight && drawn;
+            anim.Tick(dt, combat.RootMove ? runOut : body.vel, heading, body.water ? HumanAnim.Mode.Swim : airT > 0.12f ? HumanAnim.Mode.Air : HumanAnim.Mode.Ground, body.onTerrain);
             { bool fs = body.water && G.cam.firstPerson; if (fs != fpSwim) { fpSwim = fs; if (!fs) rig.Active("shieldB", !drawn); } if (fs) rig.Active("shieldB", false); }
-            bool wet = transform.position.y < .11f && transform.position.y > -1.5f;
-            if (wet && !fpWet) Ripples.Add(transform.position,1.24f);
-            fpWet=wet;
-            if (wet && !body.water && body.grounded && body.vel.sqrMagnitude>.65f)
+            if (body.water)
             {
-                ripT-=dt;
-                if(ripT<=0){ripT=.31f; leftWake=!leftWake; Ripples.Add(transform.position+transform.right*(leftWake?.13f:-.13f),.68f);}
+                var travel = new Vector3(body.vel.x, 0, body.vel.z);
+                float speed = travel.magnitude;
+                ripT -= dt*(.4f + speed);
+                if (ripT <= 0)
+                {
+                    ripT = .72f;
+                    var wake = transform.position - travel.normalized*.24f;
+                    Ripples.Add(wake, .26f + .14f*speed);
+                }
+                swimT -= dt*Mathf.Min(speed,3);
+                if (swimT <= 0 && speed > .1f)
+                {
+                    swimT = 1.7f;
+                    leftWake = !leftWake;
+                    G.sfx.Play(G.sfx.swim, .5f);
+                    var hand = transform.position + transform.forward*.48f + transform.right*(leftWake ? .32f : -.32f);
+                    hand.y = .05f;
+                    G.fx.Splash(hand, 4);
+                }
             }
-            if (body.water) { float ws = new Vector2(body.vel.x, body.vel.z).magnitude; ripT -= dt * (1 + ws); if (ripT < 0) { ripT = .55f; Ripples.Add(transform.position + transform.forward * .3f, .45f + .12f * ws); } swimT -= dt * Mathf.Clamp(ws, 0, 3); if (swimT < 0) { swimT = 1.7f; G.sfx.Play(G.sfx.swim, .5f); G.fx.Splash(new Vector3(transform.position.x, 0.05f, transform.position.z) + transform.forward * 0.6f, 4); } }
         }
         void PoseRide(float dt)
         {

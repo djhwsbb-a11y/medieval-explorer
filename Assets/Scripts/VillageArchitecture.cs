@@ -77,12 +77,15 @@ namespace Medieval
         static void TileFloor(SB b, float x, float y, float z, float w, float d, bool oak)
         {
             if (d <= .01f || w <= .01f) return;
+            // 木板和磚塊的原點可能不同，兩者的頂面都要對齊碰撞盒頂端。
+            string tile = oak ? "Floor_WoodDark" : "Floor_Brick";
+            float tileY = y - Mod.Get("wld_" + tile).hi.y;
             int nx = Mathf.CeilToInt(w / (oak ? 2.7f : 2.35f)), nz = Mathf.CeilToInt(d / 2.6f);
             for (int i = 0; i < nx; i++)
                 for (int j = 0; j < nz; j++)
                 {
-                    var frame = Mat.T(x - w / 2 + (i + .5f) * w / nx, y - .01f, z - d / 2 + (j + .5f) * d / nz);
-                    Asset(b, oak ? "Floor_WoodDark" : "Floor_Brick", frame * Mat.S(w / (2 * nx), 1, d / (2 * nz)));
+                    var frame = Mat.T(x - w / 2 + (i + .5f) * w / nx, tileY, z - d / 2 + (j + .5f) * d / nz);
+                    Asset(b, tile, frame * Mat.S(w / (2 * nx), 1, d / (2 * nz)));
                 }
             b.Block(x, y - .13f, z, w, .13f, d);
         }

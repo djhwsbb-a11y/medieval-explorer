@@ -20,7 +20,14 @@ namespace Medieval
             px = new Texture2D(1, 1); px.SetPixel(0, 0, Color.white); px.Apply();
             string[] a = { "....#....", "...###...", "...###...", "..#####..", "..#####..", ".#######.", ".###.###.", "###...###", "#.......#" };
             arrow = new Texture2D(9, 9) { filterMode = FilterMode.Point }; for (int y = 0; y < 9; y++) for (int x = 0; x < 9; x++) arrow.SetPixel(x, 8 - y, a[y][x] == '#' ? Color.white : Color.clear); arrow.Apply();
-            string s = PlayerPrefs.GetString("medieval_save", ""); if (s.Length > 5) try { save = JsonUtility.FromJson<SaveData>(s); } catch { save = new SaveData(); }
+            string s = PlayerPrefs.GetString("medieval_save", "");
+            if (s.Length > 5)
+            {
+                try { save = JsonUtility.FromJson<SaveData>(s); }
+                catch { save = new SaveData(); }
+            }
+            else save.quality=3;
+            save.quality=Mathf.Clamp(save.quality,0,CameraRig.Heights.Length-1);
         }
         public void ApplySettings() { G.cam.sens = save.sens; G.cam.quality = Mathf.Clamp(save.quality, 0, CameraRig.Heights.Length - 1); G.sfx.volume = save.vol; G.sfx.music = save.mus; G.cam.reflection = save.refl; G.cam.firstPerson = save.fp; ApplyVideo(); }
         public void ToggleView() { save.fp = !save.fp; G.cam.firstPerson = save.fp; G.cam.Snap(); Toast(save.fp ? "第一人稱視角" : "第三人稱視角"); }
@@ -70,7 +77,7 @@ namespace Medieval
             if (state == State.Play)
             {
                 if (Input.GetKeyDown(KeyCode.Escape)) SetState(State.Pause); else if (Input.GetKeyDown(KeyCode.M)) SetState(State.Map); else if (Input.GetKeyDown(KeyCode.G)) { if (G.player.mount || G.player.body.water) Toast("先回到地面，再換裝備"); else SetState(State.Gear); } if (Input.GetKeyDown(KeyCode.H)) help = !help; if (Input.GetKeyDown(KeyCode.F1)) hidden = !hidden;
-                if (Input.GetKeyDown(KeyCode.P)) { save.videoPreset=3; save.quality = (save.quality + 1) % CameraRig.Heights.Length; G.cam.quality = save.quality; Toast("像素大小：" + QName()); }
+                if (Input.GetKeyDown(KeyCode.P)) { save.videoPreset=3; save.quality = (save.quality + 1) % CameraRig.Heights.Length; CommitVideo(); Toast("渲染高度：" + QName()); }
                 regionCheck -= dt; if (regionCheck < 0) { regionCheck = 0.5f; CheckPlaces(); Progress(); } saveT += dt; if (saveT > 20) { saveT = 0; Save(); }
             }
             else if (state == State.Map) { if (Input.GetKeyDown(KeyCode.M) || Input.GetKeyDown(KeyCode.Escape)) SetState(State.Play); mapZoom = Mathf.Clamp(mapZoom * (1 + Input.mouseScrollDelta.y * 0.12f), 1, 5); if (Input.GetMouseButton(1) || Input.GetMouseButton(2)) mapPan += new Vector2(Input.GetAxis("Mouse X"), -Input.GetAxis("Mouse Y")) * 22; }
@@ -257,7 +264,7 @@ namespace Medieval
             float x = W / 2 - 360, y = 170; Panel(x, y, 720, 740); Text(x, y + 20, 720, 56, "休息一下", 42, Gold); if (Button(x + 170, y + 100, 380, 64, "繼續旅程")) SetState(State.Play); if (Button(x + 170, y + 176, 380, 64, "世界地圖")) SetState(State.Map);
             save.sens = Slider(x + 50, y + 272, 620, "滑鼠靈敏度", save.sens, 0.2f, 3, save.sens.ToString("0.0")); save.vol = Slider(x + 50, y + 322, 620, "音效音量", save.vol, 0, 1, Mathf.RoundToInt(save.vol * 100) + "%"); save.mus = Slider(x + 50, y + 372, 620, "音樂音量", save.mus, 0, 1, Mathf.RoundToInt(save.mus * 100) + "%");
             if (Button(x+50,y+436,620,60,"畫面設定　·　"+PresetName()))videoMenu=true;
-            if (Button(x+50,y+506,300,60,"水面倒影　"+(save.refl?"開":"關"))){save.refl=!save.refl;save.videoPreset=3;}
+            if (Button(x+50,y+506,300,60,"水面倒影　"+(save.refl?"開":"關"))){save.refl=!save.refl;save.videoPreset=3;CommitVideo();}
             if (Button(x+370,y+506,300,60,save.fp?"視角：第一人稱":"視角：第三人稱"))save.fp=!save.fp;
             ApplySettings();
             if (Button(x + 50, y + 590, 300, 64, "卡住了？回到地面")) { var p = G.player.transform.position; p.x += 3; p.y = WorldMap.Height(p.x, p.z); if (p.y < 0) p = WorldMap.Get(PoiType.Village).Pos; G.player.Teleport(p); SetState(State.Play); } if (Button(x + 370, y + 590, 300, 64, "儲存並離開")) { Time.timeScale = 1; Quit(); }
@@ -266,4 +273,3 @@ namespace Medieval
         }
     }
 }
-
