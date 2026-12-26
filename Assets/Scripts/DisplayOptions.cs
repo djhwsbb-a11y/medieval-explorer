@@ -174,8 +174,6 @@ namespace Medieval
             {
                 int next=System.Array.IndexOf(OutputHeights,outputHeight)+1;
                 outputHeight=next<OutputHeights.Length && OutputHeights[next]<desktopHeight ? OutputHeights[next] : 0;
-                save.quality=CameraRig.Heights.Length-1;
-                save.videoPreset=3;
                 ApplyOutput();
                 CommitVideo();
             }
