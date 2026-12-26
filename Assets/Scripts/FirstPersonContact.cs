@@ -12,6 +12,8 @@ namespace Medieval
 
         void EndFirstPerson()
         {
+            cutT = 9;
+            fpBlendLeft = 0;
             firstPersonLastFrame = false;
             fpK = Focus = inspK = 0;
             inspT = -1;

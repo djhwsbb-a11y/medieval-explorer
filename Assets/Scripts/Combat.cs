@@ -21,12 +21,27 @@ namespace Medieval
         /// 各種武器的連段。每一段都是不同的動作，站定、衝刺、翻滾後、重擊各有各的招
         static readonly string[][] SwordCombo = { new[] { "M1", "M2", "M6", "M3" }, new[] { "M4", "M7", "M8", "M9" }, new[] { "M2", "M6", "M7", "M4", "M9" } }, KatanaCombo = { new[] { "K1", "K2", "K3" }, new[] { "M6", "K2", "M7", "M8" }, new[] { "K1", "M4", "K3" } }, RapierCombo = { new[] { "M10", "M4", "M10", "M9" }, new[] { "M1", "M10", "M6" } },
             MaceCombo = { new[] { "M1", "M5", "M2" }, new[] { "M6", "M3" }, new[] { "M2", "M1", "M5" } }, GreatCombo = { new[] { "G4", "G5", "G1", "G2" }, new[] { "G1", "G6", "G7" }, new[] { "G5", "G4", "G3" } }, AxeCombo = { new[] { "M5", "M2", "M3" }, new[] { "M1", "M6", "M5" } };
-        int comboSet = -1; float rollEnd = -9; bool heavyAtk; float lmbHold;
+        static readonly int[] AxeCuts = { 2, 0 }, GreatCuts = { 3, 0 }, FistCuts = { 3 }, OtherCuts = { 0, 1, 2 };
+        int comboSet = -1; float rollEnd = -9; bool heavyAtk;
         string PickClip(Weapon w, bool heavy)
         {
-            var arm = Gear.Arms[Mathf.Clamp(pl.look.arm, 0, Gear.Arms.Length - 1)]; bool two = w == Weapon.Halberd; if (combo == 0) comboSet = (comboSet + 1 + (Random.value < .5f ? 1 : 0)) % 6; bool sprint = pl.body.vel.magnitude > 6.4f && !pl.mount;
-            if (heavy) { heavyAtk = true; if (sprint) return two ? "GSlide" : "MJump"; return two ? combo % 2 == 0 ? "GJump" : "G3" : combo % 2 == 0 ? "MCast" : "M3"; } heavyAtk = false;
-            if (combo == 0 && Time.time - rollEnd < .35f) return two ? "G2" : "M4"; if (combo == 0 && sprint) return two ? "GSlide" : "MJump";
+            var arm = Gear.Arms[Mathf.Clamp(pl.look.arm, 0, Gear.Arms.Length - 1)];
+            bool two = w == Weapon.Halberd;
+            if (combo == 0) comboSet = (comboSet + 1 + (Random.value < .5f ? 1 : 0)) % 6;
+            // 貼身時用站姿劈砍。只有主動朝前衝刺且有空間才接跳斬。
+            bool room = focus == null || Gap() > reach;
+            bool sprint = room && combo == 0 && pl.body.grounded && Input.GetKey(KeyCode.LeftShift) &&
+                          Vector3.Dot(pl.body.vel,pl.transform.forward) > 5.8f;
+            if (heavy)
+            {
+                heavyAtk = true;
+                if (sprint) return two ? "GSlide" : "MJump";
+                if (two) return room && combo%2==0 ? "GJump" : "G3";
+                return combo%2==0 ? "MCast" : "M3";
+            }
+            heavyAtk = false;
+            if (combo == 0 && Time.time - rollEnd < .35f) return two ? "G2" : "M4";
+            if (sprint) return two ? "GSlide" : "MJump";
             var set = arm.style == 1 ? KatanaCombo : arm.style == 2 ? RapierCombo : arm.style == 3 ? MaceCombo : two ? GreatCombo : w == Weapon.Axe ? AxeCombo : SwordCombo; var q = set[comboSet % set.Length]; return q[combo % q.Length];
         }
 
@@ -76,14 +91,30 @@ namespace Medieval
             if (pl.DrawBusy) { if (lmbDown && pl.seqOn && !bow) pend = true; lmbDown = false; } else if (pend) { pend = false; lmbDown = pl.drawn; }
             block = Mathf.MoveTowards(block, can && rmb && !pl.DrawBusy && !bow && !Rolling && !Attacking && !pl.mount ? 1 : 0, dt * 7); { bool bh = can && rmb && !bow; if (bh && !blockHeld) blockAt = Time.time; blockHeld = bh; } if (block > 0.1f && !pl.drawn && pl.look.weapon != Weapon.None) pl.Draw(true); a.block = block;
             // 近戰
-            if (can && !bow && lmbDown && !Rolling) { bool hv = Input.GetKey(KeyCode.LeftShift) && pl.body.vel.magnitude < 5.5f || Input.GetKey(KeyCode.LeftAlt); if (atkT < 0) Swing(w, hv); else if (atkT > 0.30f) { queued = true; queuedHeavy = hv; } } if (can && !bow && G.Playing && Input.GetMouseButtonDown(2) && pl.drawn && !Rolling) { if (atkT < 0) Swing(w, true); else if (atkT > .30f) queued = queuedHeavy = true; } if (can && G.Playing && Input.GetKeyDown(KeyCode.X) && !pl.mount && !Rolling && atkT < 0) Kick();
+            bool middle = pl.drawn && Input.GetMouseButtonDown(2);
+            if (can && !bow && !Rolling && (lmbDown || middle))
+            {
+                bool heavy = middle || Input.GetKey(KeyCode.LeftAlt) ||
+                             (Input.GetKey(KeyCode.LeftShift) && pl.body.vel.magnitude < 5.5f);
+                if (atkT < 0) Swing(w, heavy);
+                else
+                {
+                    queued = true;
+                    queuedHeavy = heavy;
+                }
+            }
+            if (can && Input.GetKeyDown(KeyCode.X) && !pl.mount && !Rolling && atkT < 0) Kick();
             if (atkT >= 0)
             {
-                var s = Of(w); atkT += dt / dur;
+                var s = Of(w);
+                float previous = atkT;
+                atkT += dt / dur;
+                if (!pl.mount && can) TrackAndStep(previous, dt);
                 string wh = kicking || w == Weapon.None ? "whSmall" : Gear.Arms[Mathf.Clamp(pl.look.arm, 0, Gear.Arms.Length - 1)].wh;
                 float pitch = kicking ? .7f : heavyAtk ? .84f : 1;
                 if (!whooshed && (.40f - atkT) * dur * pitch <= Sfx.WhLead(wh)) { whooshed = true; G.sfx.Play(G.sfx.Wh(wh), heavyAtk ? 1 : .86f, pitch); } if (!struck && atkT >= 0.40f) { struck = true; Strike(s); }
-                var mc = clipNow != null && Motion.All.TryGetValue(clipNow, out var mq) ? mq : null; float fin = mc != null ? Mathf.Clamp(mc.EndU + .07f, .60f, .95f) : .66f; 
+                var mc = clipNow != null && Motion.All.TryGetValue(clipNow, out var mq) ? mq : null;
+                float fin = mc == null ? .66f : Mathf.Clamp(Mathf.Max(mc.EndU,mc.Hit2) + .035f, .55f, .97f);
                 if (mc != null && mc.Hit2 > 0 && !struck2)
                 {
                     if (!whooshed2 && (mc.Hit2 - atkT) * dur * 1.06f <= Sfx.WhLead(wh))
@@ -93,29 +124,119 @@ namespace Medieval
                     }
                     if (atkT >= mc.Hit2) { struck2 = true; Strike(s); }
                 }
-                if (queued && atkT > fin) { queued = false; Swing(w, queuedHeavy); } else if (atkT >= 1) { atkT = -1; combo = 0; }
+                if (queued && can && !bow && atkT >= fin) Swing(w, queuedHeavy);
+                else if (atkT >= 1) { atkT = -1; combo = 0; focus = null; }
             }
-            lungeV = 0; a.atk = atkT; a.atkKind = kind; a.weapon = w; a.twoHand = w == Weapon.Halberd; a.atkClip = atkT >= 0 ? clipNow : null;
+            a.atk = atkT; a.atkKind = kind; a.weapon = w; a.twoHand = w == Weapon.Halberd; a.atkClip = atkT >= 0 ? clipNow : null;
             if (pl.drawn && !G.cam.firstPerson && atkT < 0 && !Aiming && block < 0.1f && !Enemies.Fight) { pl.drawnT -= dt; if (pl.drawnT < 0) pl.Draw(false); } else pl.drawnT = 14;
         }
 
-        bool queuedHeavy, struck2, whooshed, whooshed2; string clipNow; /// 近戰攻擊的位移由支撐腳決定，切換視角仍沿用同一套腳步
+        bool queuedHeavy, struck2, whooshed, whooshed2;
+        string clipNow;
+        Enemies.Foe focus;
+        float reach, stride, attackYaw;
+
+        float Gap()
+        {
+            var delta = focus.pos - pl.transform.position;
+            delta.y = 0;
+            return delta.magnitude - focus.radius;
+        }
+
+        bool KeepFocus()
+        {
+            if (focus == null || !Enemies.active.Contains(focus) || Gap() > reach+1.65f) return false;
+            var p = pl.transform.position;
+            float angle = Mathf.Abs(Mathf.DeltaAngle(G.cam.yaw, Yaw(focus.pos-p)));
+            return angle < (G.cam.firstPerson ? 48 : 82) && Enemies.MeleeSight(p,focus);
+        }
+
+        void AimMelee(float range)
+        {
+            reach = range;
+            if (pl.mount) { focus = null; return; }
+            // 揮刀中途不換人，下一刀才重新選擇視線內的目標。
+            if (atkT < 0 || !KeepFocus())
+                focus = Enemies.Near(pl.transform.position, G.cam.yaw, reach+1.05f, G.cam.firstPerson ? 32 : 58);
+            attackYaw = focus != null ? Yaw(focus.pos-pl.transform.position) : G.cam.yaw;
+        }
+
+        void TrackAndStep(float previous, float dt)
+        {
+            if (focus != null && !KeepFocus())
+            {
+                focus = null;
+                stride = 0;
+            }
+            if (focus != null) attackYaw = Yaw(focus.pos-pl.transform.position);
+            if (G.cam.firstPerson)
+            {
+                // 讓滑鼠可以主動轉開，第一人稱只輕推水平視角。
+                if (focus != null && Mathf.Abs(Input.GetAxis("Mouse X")) < .25f)
+                    G.cam.yaw = Mathf.MoveTowardsAngle(G.cam.yaw, attackYaw, 105*dt);
+                pl.heading = G.cam.yaw;
+            }
+            else
+            {
+                float turn = Mathf.DeltaAngle(pl.heading,attackYaw);
+                float step = turn*(1-Mathf.Exp(-17*dt));
+                pl.heading += Mathf.Clamp(step,-720*dt,720*dt);
+            }
+            if (!RootMove || !pl.body.grounded || stride<=0) return;
+            // 每刀只積分一次前踏，收招與轉身的腳部修正留給逆向運動學。
+            float advance = stride*(IK.S(.025f,.40f,atkT)-IK.S(.025f,.40f,previous));
+            if (focus != null) advance = Mathf.Min(advance, Gap()-reach*.78f);
+            float error = Mathf.Abs(Mathf.DeltaAngle(pl.heading,attackYaw));
+            advance *= 1-IK.S(18,65,error);
+            if (advance > 0) pl.RootStep(Quaternion.Euler(0,pl.heading,0)*Vector3.forward*advance);
+        }
         public bool RootMove { get { return atkT >= 0 && !pl.mount && clipNow != null; } }
         /// 踢擊：把舉盾或貼身的敵人踢開
-        void Kick() { pl.EndDraw(); atkT = 0; struck = struck2 = false; queued = false; clipNow = pl.look.weapon == Weapon.Halberd && pl.drawn ? "GKick" : "MKick"; kicking = true; dur = ClipDur(clipNow) * .95f; heavyAtk = false; kind = 0; whooshed = whooshed2 = false; G.sfx.Play(pl.look.armor >= 2 ? G.sfx.mail : G.sfx.leather, .4f); pl.faceYaw = G.cam.yaw; pl.faceT = .25f; }
+        void Kick()
+        {
+            AimMelee(1.7f);
+            stride = .22f;
+            pl.EndDraw();
+            atkT = 0;
+            struck = struck2 = queued = heavyAtk = whooshed = whooshed2 = false;
+            clipNow = pl.look.weapon == Weapon.Halberd && pl.drawn ? "GKick" : "MKick";
+            kicking = true;
+            dur = ClipDur(clipNow)*.95f;
+            pl.anim.chainBlend = Mathf.Clamp(dur*.19f, .10f, .19f);
+            kind = 0;
+            G.sfx.Play(pl.look.armor >= 2 ? G.sfx.mail : G.sfx.leather, .4f);
+        }
         bool kicking;
         public static float ClipDur(string c) { if (!Motion.All.TryGetValue(c, out var m)) return 1; float pre = m.strike / 30f / .4f, post = (m.n - 1 - m.strike) / 30f / .6f; return Mathf.Clamp((pre + post) * .5f / 1.16f, .72f, 1.75f); }
         void Swing(Weapon w, bool heavyIn = false)
         {
-            kicking = false; clipNow = w == Weapon.None || pl.mount ? null : PickClip(w, heavyIn); if (clipNow != null && !Motion.All.ContainsKey(clipNow)) clipNow = w == Weapon.Halberd ? "G1" : "M1"; pl.EndDraw(); atkT = 0; struck = struck2 = false; queued = false; dur = clipNow != null ? ClipDur(clipNow) / Gear.Arms[Mathf.Clamp(pl.look.arm, 0, Gear.Arms.Length - 1)].speed : Of(w).dur; int[] seq = w == Weapon.Axe ? new[] { 2, 0 } : w == Weapon.Halberd ? new[] { 3, 0 } : w == Weapon.None ? new[] { 3 } : new[] { 0, 1, 2 }; kind = seq[combo++ % seq.Length]; whooshed = whooshed2 = false; G.sfx.Play(pl.look.armor >= 2 ? G.sfx.mail : G.sfx.cloth, .14f);
-            if (pl.mount || G.cam.firstPerson) return; var f = Enemies.Near(pl.transform.position, G.cam.yaw, 5.5f, 75); pl.faceYaw = f != null ? Yaw(f.pos - pl.transform.position) : G.cam.yaw; pl.faceT = 0.30f;
+            if (atkT < 0) combo = 0;
+            var arm = Gear.Arms[Mathf.Clamp(pl.look.arm, 0, Gear.Arms.Length - 1)];
+            var stat = Of(w);
+            AimMelee(stat.range * arm.reach);
+            kicking = heavyAtk = false;
+            clipNow = w == Weapon.None || pl.mount ? null : PickClip(w, heavyIn);
+            if (clipNow != null && !Motion.All.ContainsKey(clipNow)) clipNow = w == Weapon.Halberd ? "G1" : "M1";
+            // 參照原片段步幅，空揮只踏一小步，鎖定時補足進入刀圍所需的距離。
+            float authored = clipNow == null ? 0 : Lunge.At(clipNow,1);
+            stride = Mathf.Clamp(authored*.42f,.12f,.54f);
+            if (focus != null)
+                stride = Mathf.Clamp(Gap()-reach*.86f,0,1.16f);
+            pl.EndDraw();
+            atkT = 0;
+            struck = struck2 = queued = whooshed = whooshed2 = false;
+            dur = clipNow != null ? ClipDur(clipNow) / arm.speed : stat.dur;
+            pl.anim.chainBlend = Mathf.Clamp(dur*.19f, .10f, .19f);
+            int[] seq = w == Weapon.Axe ? AxeCuts : w == Weapon.Halberd ? GreatCuts : w == Weapon.None ? FistCuts : OtherCuts;
+            kind = seq[combo++ % seq.Length];
+            G.sfx.Play(pl.look.armor >= 2 ? G.sfx.mail : G.sfx.cloth, .14f);
         }
         static float Yaw(Vector3 d) { return Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; }
         void Strike(Stat s)
         {
             var w0 = pl.drawn ? pl.look.weapon : Weapon.None; bool heavy = w0 == Weapon.Axe || w0 == Weapon.Halberd; var p = pl.transform.position; var arm0 = Gear.Arms[Mathf.Clamp(pl.look.arm, 0, Gear.Arms.Length - 1)]; float yaw = pl.mount ? G.cam.yaw : pl.heading, range = (kicking ? 1.7f : s.range * arm0.reach) + (pl.mount ? 1.2f : 0), dmg = kicking ? 7 : s.dmg * arm0.dmg * (heavyAtk ? 1.65f : 1) * (1 + .06f * Mathf.Min(combo - 1, 4)); if (kicking) s.push = 9; else if (heavyAtk) s.push *= 1.8f; heavy |= heavyAtk; if (pl.mount) { p = pl.mount.transform.position; dmg *= 1 + Mathf.Clamp01(pl.mount.body.vel.magnitude / 20) * 0.6f; }
-            bool any = false, kill = false; var cr = G.cam.cam.transform; var sd = HumanAnim.CutDir(kind); var dirW = (cr.right * sd.x + cr.up * sd.y + cr.forward * .35f).normalized; foreach (var f in Enemies.active) { if (f.Dead) continue; var d = f.pos - p; float h = d.y; d.y = 0; if (d.magnitude > range + f.radius || h > 2.6f || h < -f.height - 1) continue; if (d.magnitude > f.radius + 0.5f && Mathf.Abs(Mathf.DeltaAngle(yaw, Yaw(d))) > (pl.mount ? 110 : 68)) continue;
-                if (Physics.Linecast(p + Vector3.up * 1.22f, f.pos + Vector3.up * Mathf.Min(1.45f, f.height * .6f), 1, QueryTriggerInteraction.Ignore)) continue;
+            bool any = false, kill = false; var cr = G.cam.cam.transform; var sd = HumanAnim.CutDir(kind); var dirW = (cr.right * sd.x + cr.up * sd.y + cr.forward * .35f).normalized; foreach (var f in Enemies.active) { var d = f.pos - p; d.y = 0; if (d.magnitude > range + f.radius) continue; if (d.magnitude > f.radius + 0.5f && Mathf.Abs(Mathf.DeltaAngle(yaw, Yaw(d))) > (pl.mount ? 110 : 68)) continue;
+                if (!Enemies.MeleeSight(p, f)) continue;
                 f.Hurt(dmg * Random.Range(0.92f, 1.08f), d.normalized * s.push, false); any = true; kill |= f.Dead; var hp0 = Vector3.Lerp(f.pos + Vector3.up * f.height * .62f, p + Vector3.up * 1.35f, f.radius / Mathf.Max(d.magnitude, f.radius + .1f)); G.fx.Hit(hp0, dirW, f.Mat, (heavy ? 1.35f : 1) * (f.Dead ? 1.3f : 1), f.Gore, f.t, f.Dead); }
             if (any) { float k = (heavy ? 1.5f : heavyAtk ? 1.4f : 1) * (kill ? 1.25f : 1); Effects.Stop(kill ? .13f : heavy ? .10f : .065f); G.cam.shake = Mathf.Max(G.cam.shake, 0.22f * k); G.cam.Punch(new Vector3(-sd.y * 1.5f, sd.x * 1.5f, -sd.x * 1.1f) * k, 1.6f * k); if (kill) G.sfx.Play(G.sfx.thud, .6f, .8f); return; }
             // 沒砍到人但砍到牆、樹、木桶：彈開
@@ -129,7 +250,7 @@ namespace Medieval
         {
             if (Rolling || !pl.body.grounded) return; rollT = 0; atkT = -1; queued = false; combo = 0; pull = 0; rollDir = mv.sqrMagnitude > 0.01f ? Quaternion.Euler(0, G.cam.yaw, 0) * new Vector3(mv.x, 0, mv.y).normalized : Quaternion.Euler(0, pl.heading, 0) * Vector3.forward; rollBack = false; G.sfx.Play(pl.look.armor >= 2 ? G.sfx.mail : G.sfx.leather, 0.5f, 0.9f); G.sfx.Play(G.sfx.cloth, 0.6f, 0.8f); G.sfx.Play(G.sfx.land, .28f, 1.2f); G.fx.Dust(pl.transform.position, 4);
         }
-        float lungeV; public Vector3 LungeVel { get { return Quaternion.Euler(0, pl.heading, 0) * Vector3.forward * lungeV; } } bool rollBack; public Vector3 RollVel { get { return rollDir * Mathf.Lerp(7.4f, 1.6f, Mathf.Clamp01(rollT * rollT * rollT)); } } public Vector3 RollDir { get { return rollDir; } } public bool RollBack { get { return rollBack; } }
+        bool rollBack; public Vector3 RollVel { get { return rollDir * Mathf.Lerp(7.4f, 1.6f, Mathf.Clamp01(rollT * rollT * rollT)); } } public Vector3 RollDir { get { return rollDir; } } public bool RollBack { get { return rollBack; } }
 
         void Shoot(float k)
         {

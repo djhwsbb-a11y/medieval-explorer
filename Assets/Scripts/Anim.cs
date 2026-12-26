@@ -110,7 +110,13 @@ namespace Medieval
             if (sp > 0.3f) dir = Vector2.Lerp(dir, new Vector2(lv.x, lv.z).normalized, 1 - Mathf.Exp(-10 * dt));
             land = Mathf.Max(0, land - dt * 2.2f); flinch = Mathf.Max(0, flinch - dt * (souls ? 1.75f : 3.2f));
             bool attack = atk >= 0 && mode != Mode.Ride; int st = dead > 0 ? 5 : roll >= 0 ? 4 : mode == Mode.Ride ? 3 : mode == Mode.Swim ? 2 : mode == Mode.Air ? 1 : attack ? 6 : 0; if (st != state) { if (state >= 0) Snap(st == 6 ? .115f : st == 4 ? .085f : st == 5 ? .14f : state == 6 ? .30f : .19f); state = st; }
-            if (attack) { if (atk < lastAtk) { Snap(.155f); shiftJab = 1 - shiftJab; } lastAtk = atk; } else lastAtk = -1;
+            if (attack && atk < lastAtk)
+            {
+                // 下一刀從上一刀的收勢轉入起手，腳掌仍由 Plant 穩定。
+                Snap(atkClip != null ? chainBlend : .155f);
+                shiftJab = 1 - shiftJab;
+            }
+            lastAtk = attack ? atk : -1;
             float w = IK.S(0.10f, 0.9f, speed), run = IK.S(5.6f, 7.6f, speed), jog = IK.S(1.9f, 4.0f, speed); bool pose = st != 3;
             if (st == 3) { Ride(t, vel); r.Off("armL", 0, 0, 0); r.Off("armR", 0, 0, 0); foreach (var h in new[] { "handL", "handR", "toeL", "toeR" }) r.RotK(h, 20, 0); if (atk >= 0) { Clip(a); r.Rot("torso", a.q[Motion.Torso], 40); r.Rot("armR", a.q[Motion.ArmR], 50); r.Rot("foreR", a.q[Motion.ForeR], 50); r.Rot("handR", a.q[Motion.HandR], 50); } }
             else
@@ -301,7 +307,20 @@ namespace Medieval
         void PoseFirstPerson(Transform cam, bool riding, float dt)
         {
             { var kt = Vector3.zero; if (atk >= 0 && fp && !riding && armed && !bow && atkClip != null) kt = fpKick; if (drawing && fp && !riding) { float lk = MJ(0, .27f, drawU) * (1 - MJ(.36f, .82f, drawU)), se = Mathf.Sin(Mathf.PI * MJ(.78f, 1, drawU)); kt += drawBack ? new Vector3(-3 * lk + se, 5 * lk, 2 * lk) : new Vector3(11 * lk - 1.1f * se, -10 * lk + .8f * se, -2.6f * lk); } kick = Vector3.Lerp(kick, kt, 1 - Mathf.Exp(-(drawing ? 9 : 22) * dt)); }
-            bool cut = atk >= 0 && armed && !riding && !bow && atkClip != null; if (cut && atk < cutT) cutFrom = poseNow; cutT = cut ? atk : 9; bool jog = !armed && !riding && speed > 4.2f && state == 0 && atk < 0; InspectTick(dt, riding); bool insp = inspK > 0.001f && !riding && !cut, dr = drawing && armed && !bow && !riding && !cut; if (dr) insp = false;
+            bool cut = atk >= 0 && armed && !riding && !bow && atkClip != null;
+            if (cut && atk < cutT)
+            {
+                cutFrom = poseNow;
+                // 第一人稱由鏡頭空間另外解手臂，保留上一幀的動作和混合權重。
+                fpBlendLeft = cutT <= 1 ? chainBlend : 0;
+                if (fpBlendLeft > 0)
+                {
+                    fpFrom.Copy(fa);
+                    fpFromWeight = fpWeight;
+                }
+            }
+            cutT = cut ? atk : 9;
+            bool jog = !armed && !riding && speed > 4.2f && state == 0 && atk < 0; InspectTick(dt, riding); bool insp = inspK > 0.001f && !riding && !cut, dr = drawing && armed && !bow && !riding && !cut; if (dr) insp = false;
             bool on = (cut || armed && atk < 0 || riding && atk < 0 || jog || insp && atk < 0 || dr) && dead <= 0 && roll < 0; fpK = Mathf.MoveTowards(fpK, on ? 1 : 0, dt * (on ? jog ? 3.5f : 6 : 14)); if (r.t.TryGetValue("heldR", out var held)) held.localRotation = Quaternion.identity; if (fpK <= 0.001f) { lastCam = cam.rotation; if (trailGo) trailGo.SetActive(false); return; } float k = fpK * fpK * (3 - 2 * fpK);
             var dq = Quaternion.Inverse(lastCam) * cam.rotation; lastCam = cam.rotation; var e = dq.eulerAngles; float yx = Mathf.DeltaAngle(0, e.y), px = Mathf.DeltaAngle(0, e.x); sway = Vector2.Lerp(sway, new Vector2(Mathf.Clamp(-yx * 0.006f, -0.035f, 0.035f), Mathf.Clamp(px * 0.006f, -0.03f, 0.03f)), 1 - Mathf.Exp(-9 * dt));
             float w = IK.S(0.2f, 1.2f, speed), run = fpRun = Mathf.Lerp(fpRun, IK.S(5.6f, 7.6f, speed), 1 - Mathf.Exp(-7 * dt)), ph = phase * 6.2832f; var bob = new Vector3(Mathf.Sin(ph) * (0.010f + 0.014f * run), -Mathf.Abs(Mathf.Cos(ph)) * (0.012f + 0.016f * run) + 0.006f, 0) * w + new Vector3(sway.x, sway.y + Mathf.Sin(idleT * 1.6f) * 0.003f, 0); bob += new Vector3(.023f, -.042f, -.065f) * (flinch * flinch) + new Vector3(0, -.028f, -.015f) * land;
@@ -339,7 +358,7 @@ namespace Medieval
                 A.rotation = Quaternion.FromToRotation(F.position - A.position, cam.TransformDirection(poseNow.U)) * A.rotation; var rd = cam.TransformDirection(poseNow.R); F.rotation = Quaternion.FromToRotation(H.position - F.position, rd) * F.rotation; var hq = Quaternion.LookRotation(cam.TransformDirection(ht), -cam.TransformDirection(hg));
                 var z0 = Perp(F.forward, rd); var z1 = Perp(hq * Vector3.forward, rd); F.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(z0, z1, rd) * 0.85f, rd) * F.rotation; Quaternion a1 = A.rotation, f1 = F.rotation; A.rotation = Quaternion.Slerp(a0, a1, k); F.rotation = Quaternion.Slerp(f0, f1, k); H.rotation = Quaternion.Slerp(h0, hq, k); bl = cam.TransformDirection(b); ed = -cam.TransformDirection(ee);
             }
-            if (cut) FpMocap(cam, A, F, H, B, C, D, k, out bl, out ed);
+            if (cut) FpMocap(cam, A, F, H, B, C, D, k, dt, out bl, out ed);
             if (held) held.rotation = Quaternion.Slerp(held.rotation, Quaternion.LookRotation(bl, ed), k);
             if(salute)
                 Salute(cam,A,F,H,held,k);
@@ -846,13 +865,27 @@ namespace Medieval
         // ───── 第一人稱揮砍：直接用動作捕捉的雙臂，換到眼睛的座標 ─────
         readonly Pose fa = new Pose(), fb = new Pose(); readonly Vector3[] fkP = new Vector3[Motion.N]; readonly Quaternion[] fkR = new Quaternion[Motion.N]; Vector3 fpKick; string fbClip;
         void FK(Pose q) { for (int i = 0; i < Motion.N; i++) { int pa = Motion.Parent[i]; var o = r.rest[Motion.Bones[i]]; if (pa < 0) { fkP[i] = q.hips; fkR[i] = q.q[i]; } else { if (i == Motion.ArmL) o += q.aL; if (i == Motion.ArmR) o += q.aR; fkP[i] = fkP[pa] + fkR[pa] * o; fkR[i] = fkR[pa] * q.q[i]; } } }
-        void FpMocap(Transform cam, Transform A, Transform F, Transform H, Transform B, Transform C, Transform D, float k, out Vector3 bl, out Vector3 ed)
+        public float chainBlend = .155f;
+        readonly Pose fpFrom = new Pose();
+        float fpBlendLeft, fpWeight, fpFromWeight;
+        void FpMocap(Transform cam, Transform A, Transform F, Transform H, Transform B, Transform C, Transform D, float k, float dt, out Vector3 bl, out Vector3 ed)
         {
-            var m = Motion.Get(atkClip); m.Strike(atk, fa); if (fbClip != atkClip || atk < .02f) { m.Strike(0, fb); fbClip = atkClip; } FK(fb); var c0 = fkR[Motion.Torso]; float hy = fkP[Motion.Torso].y; FK(fa);
+            var m = Motion.Get(atkClip);
+            m.Strike(atk, fa);
+            fpBlendLeft = Mathf.Max(0, fpBlendLeft-dt);
+            float carry = MJ(0, chainBlend, fpBlendLeft);
+            fa.Blend(fpFrom, carry);
+            if (fbClip != atkClip || atk < .02f) { m.Strike(0, fb); fbClip = atkClip; }
+            FK(fb);
+            var c0 = fkR[Motion.Torso];
+            FK(fa);
             // 眼睛：跟著胸口移動，但不跟著轉頭亂晃。出手瞬間手臂往畫面中央靠，才看得清楚刀路
             var eye = fkP[Motion.Torso] + new Vector3(0, .40f, .045f); float cu = Mathf.Clamp(m.EndU + .06f, .62f, .92f); float vis = IK.S(.04f, .30f, atk) * (1 - IK.S(cu, Mathf.Min(1, cu + .30f), atk)); var off = new Vector3(-.02f, .115f, .10f) * vis;
             var dq = fkR[Motion.Torso] * Quaternion.Inverse(c0); var fw = dq * Vector3.forward; float yw = Mathf.Atan2(fw.x, fw.z) * Mathf.Rad2Deg, pt = -Mathf.Asin(Mathf.Clamp(fw.y, -1, 1)) * Mathf.Rad2Deg; fpKick = new Vector3(Mathf.Clamp(pt * .16f, -4, 6), Mathf.Clamp(yw * .11f, -6, 6), Mathf.Clamp(-yw * .05f, -3, 3)) * vis;
-            float e = Mathf.Min(IK.S(0, .10f, atk), 1 - IK.S(Mathf.Max(.80f, Mathf.Min(cu, .90f)), 1, atk)) * k; bool lf = !shield || !shOn || twoHand;
+            float weight = Mathf.Min(IK.S(0, .10f, atk), 1 - IK.S(Mathf.Max(.80f, Mathf.Min(cu, .90f)), 1, atk));
+            fpWeight = Mathf.Lerp(weight, fpFromWeight, carry);
+            float e = fpWeight*k;
+            bool lf = !shield || !shOn || twoHand;
             void Arm(int a0, Transform a, Transform f, Transform h, float w) { var q1 = a.rotation; var q2 = f.rotation; var q3 = h.rotation; a.position = Vector3.Lerp(a.position, cam.TransformPoint((fkP[a0] - eye + off) * scale), w); a.rotation = Quaternion.Slerp(q1, cam.rotation * fkR[a0], w); f.rotation = Quaternion.Slerp(q2, cam.rotation * fkR[a0 + 1], w); h.rotation = Quaternion.Slerp(q3, cam.rotation * fkR[a0 + 2], w); }
             Arm(Motion.ArmR, A, F, H, e); if (lf) Arm(Motion.ArmL, B, C, D, e * (twoHand ? 1 : .92f)); bl = H.forward; ed = H.up;
         }

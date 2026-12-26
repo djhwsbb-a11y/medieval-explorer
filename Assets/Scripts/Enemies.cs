@@ -42,9 +42,32 @@ namespace Medieval
         static void Alert(Foe f) { foreach (var o in active) if (!o.Dead && !o.dummy && !o.asleep && (o == f || o.group == f.group && (o.pos - f.pos).sqrMagnitude < 34 * 34)) { o.aggro = true; if (!o.seen) { o.seen = true; } } }
         public static void Calm() { foreach (var f in all) { f.aggro = false; f.atk = -1; if (!f.Dead) f.hp = f.lag = f.max; } }
         public static bool InSafe(Vector3 p) { foreach (var q in WorldMap.Pois) if (System.Array.IndexOf(Safe, q.type) >= 0) { float r = q.r + 8; if ((q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z) < r * r) return true; } return false; }
+        public static bool MeleeSight(Vector3 p, Foe f)
+        {
+            if (f.Dead || f.asleep) return false;
+            float height = f.pos.y - p.y;
+            if (height > 2.6f || height < -f.height - 1) return false;
+            var chest = f.pos + Vector3.up * Mathf.Min(1.45f, f.height * .6f);
+            return !Physics.Linecast(p + Vector3.up*1.22f, chest, 1 | (1 << TerrainView.TerrainLayer), QueryTriggerInteraction.Ignore);
+        }
+
         public static Foe Near(Vector3 p, float yaw, float dist, float ang)
         {
-            Foe best = null; float b = 1e9f; foreach (var f in active) { if (f.Dead) continue; var d = f.pos - p; if (Mathf.Abs(d.y) > 4 + dist * 0.3f) continue; d.y = 0; float m = d.magnitude - f.radius, a = Mathf.Abs(Mathf.DeltaAngle(yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg)); if (m > dist || a > ang) continue; float s = m + a * 0.03f + (f.dummy ? 3 : 0); if (s < b) { b = s; best = f; } } return best;
+            Foe best = null;
+            float bestScore = float.MaxValue;
+            foreach (var f in active)
+            {
+                var d = f.pos - p;
+                d.y = 0;
+                float gap = d.magnitude - f.radius;
+                if (gap > dist) continue;
+                float angle = Mathf.Abs(Mathf.DeltaAngle(yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg));
+                float score = gap + angle*.038f + (f.dummy ? 3 : 0);
+                if (angle > ang || score >= bestScore || !MeleeSight(p,f)) continue;
+                bestScore = score;
+                best = f;
+            }
+            return best;
         }
         /// 龍火：錐形範圍持續傷害並點燃
         public static void Flame(Vector3 o, Vector3 dir, float dt)
