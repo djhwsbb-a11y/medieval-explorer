@@ -8,7 +8,6 @@ namespace Medieval
         const string DisplayModeKey="medieval_display_mode";
         const string OutputKey="medieval_output_height", StyleKey="medieval_pixel_style", WaterKey="medieval_water_quality";
         int outputHeight, waterQuality, pixelStyle;
-        int desktopWidth, desktopHeight;
         static readonly int[] OutputHeights={0,720,900,1080,1440,2160};
         static readonly string[] Styles={"細緻","像素"};
         static readonly string[] WaterLevels={"低","中","高"};
@@ -63,11 +62,8 @@ namespace Medieval
         }
         void LoadDisplayMode()
         {
-            var monitor=Screen.mainWindowDisplayInfo;
-            desktopWidth=monitor.width>0?monitor.width:Screen.currentResolution.width;
-            desktopHeight=monitor.height>0?monitor.height:Screen.currentResolution.height;
             outputHeight=PlayerPrefs.GetInt(OutputKey,-1);
-            if(outputHeight>=desktopHeight || outputHeight>=0 && System.Array.IndexOf(OutputHeights,outputHeight)<0)
+            if(outputHeight>=0 && System.Array.IndexOf(OutputHeights,outputHeight)<0)
                 outputHeight=0;
             pixelStyle=Mathf.Clamp(PlayerPrefs.GetInt(StyleKey,0),0,1);
             waterQuality=Mathf.Clamp(PlayerPrefs.GetInt(WaterKey,1),0,2);
@@ -80,11 +76,18 @@ namespace Medieval
             if(hasMode) displayMode=saved;
             if(hasMode || outputHeight>=0) ApplyOutput();
         }
-        Vector2Int OutputSize()
+        static Vector2Int DesktopSize()
+        {
+            var monitor=Screen.mainWindowDisplayInfo;
+            if(monitor.width>0 && monitor.height>0) return new Vector2Int(monitor.width,monitor.height);
+            var resolution=Screen.currentResolution;
+            return new Vector2Int(Mathf.Max(1,resolution.width),Mathf.Max(1,resolution.height));
+        }
+        Vector2Int OutputSize(Vector2Int desktop)
         {
             if(outputHeight<0) return new Vector2Int(Screen.width,Screen.height);
-            if(outputHeight==0) return new Vector2Int(desktopWidth,desktopHeight);
-            return new Vector2Int(Mathf.RoundToInt(outputHeight*(float)desktopWidth/desktopHeight),outputHeight);
+            if(outputHeight==0 || outputHeight>=desktop.y) return desktop;
+            return new Vector2Int(Mathf.RoundToInt(outputHeight*(float)desktop.x/desktop.y),outputHeight);
         }
         void ApplyOutput()
         {
@@ -92,7 +95,7 @@ namespace Medieval
             if(outputHeight<0) Screen.fullScreenMode=mode;
             else
             {
-                var size=OutputSize();
+                var size=OutputSize(DesktopSize());
                 Screen.SetResolution(size.x,size.y,mode);
             }
         }
@@ -168,12 +171,14 @@ namespace Medieval
             Cycle(4,1,"環境遮蔽",ref save.ambientMode,Contact);
             Cycle(5,0,"材質解析度",ref save.textureDrop,TextureLevels);
             Cycle(5,1,"非等向過濾",ref save.filtering,Filtering);
-            var size=OutputSize();
-            string output=outputHeight==0?"桌面原生 ":"";
+            var desktop=DesktopSize();
+            var size=OutputSize(desktop);
+            bool native=outputHeight==0 || outputHeight>=desktop.y;
+            string output=native?"桌面原生 ":"";
             if(Button(x+48,y+636,394,62,$"解析度　{output}{size.x}×{size.y}",22))
             {
-                int next=System.Array.IndexOf(OutputHeights,outputHeight)+1;
-                outputHeight=next<OutputHeights.Length && OutputHeights[next]<desktopHeight ? OutputHeights[next] : 0;
+                int next=native?1:System.Array.IndexOf(OutputHeights,outputHeight)+1;
+                outputHeight=next<OutputHeights.Length && OutputHeights[next]<desktop.y ? OutputHeights[next] : 0;
                 ApplyOutput();
                 CommitVideo();
             }
