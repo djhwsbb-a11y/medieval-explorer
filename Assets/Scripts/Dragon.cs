@@ -93,12 +93,15 @@ namespace Medieval
             dir = Quaternion.Euler(-pitchV, heading, 0) * Vector3.forward; vy = Mathf.Lerp(vy, lift, 1 - Mathf.Exp(-3 * dt));
             body.vel = dir * speed + Vector3.up * vy; var before = transform.position;
             body.cc.Move(body.vel * dt); var p = transform.position; float real = (p - before).magnitude / dt; if (speed > 6 && real < speed * 0.4f) speed = Mathf.Lerp(speed, real, 1 - Mathf.Exp(-8 * dt));
-            float g = Mathf.Max(WorldMap.Height(p.x, p.z), -1.0f); bool floor = body.cc.isGrounded;
+            float terrain = WorldMap.Height(p.x, p.z);
+            float g = Mathf.Max(terrain, -1.0f);
+            // 高速下降可能在一幀內碰到河床。掠水高度以下的接觸不能當成可降落的橋面。
+            bool floor = body.cc.isGrounded && p.y > g;
             noLand -= dt; if (noLand > 0 && (p.y < g + 0.05f || floor)) { if (p.y < g) body.cc.Move(new Vector3(0, g - p.y, 0)); vy = Mathf.Max(vy, 9); }
             else if (p.y < g + 0.05f || floor)
             {
                 if (p.y < g) body.cc.Move(new Vector3(0, g - p.y, 0));
-                if (WorldMap.Height(p.x, p.z) < -1.5f && !floor) { if (Random.value < dt * 14) G.fx.Splash(new Vector3(p.x, 0.1f, p.z), 12); vy = Mathf.Max(vy, 2); pitchV = Mathf.Max(pitchV, 0); }
+                if (terrain < -1.5f && !floor) { if (Random.value < dt * 14) G.fx.Splash(new Vector3(p.x, 0.1f, p.z), 12); vy = Mathf.Max(vy, 2); pitchV = Mathf.Max(pitchV, 0); }
                 else if (mayLand || speed < 9) { flying = false; body.vel.y = 0; body.grounded = true; vy = 0; speed = Mathf.Min(speed, 12); G.sfx.At(G.sfx.dragonLand, transform.position, 1, 1, 140); G.fx.Dust(p, 30); G.cam.shake = 0.8f; }
                 else { pitchV = Mathf.Max(pitchV, 4); vy = Mathf.Max(vy, 1.5f); }
             }
