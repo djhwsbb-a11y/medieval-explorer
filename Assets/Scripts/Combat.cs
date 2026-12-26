@@ -223,7 +223,7 @@ namespace Medieval
             if (atkT < 0) combo = 0;
             var arm = Gear.Arms[Mathf.Clamp(pl.look.arm, 0, Gear.Arms.Length - 1)];
             var stat = Of(w);
-            AimMelee(stat.range * arm.reach, w == Weapon.None ? 0 : 1.05f);
+            AimMelee(stat.range * arm.reach, w == Weapon.None ? 0 : 1.16f);
             kicking = heavyAtk = false;
             clipNow = w == Weapon.None || pl.mount ? null : PickClip(w, heavyIn);
             if (clipNow != null && !Motion.All.ContainsKey(clipNow)) clipNow = w == Weapon.Halberd ? "G1" : "M1";
