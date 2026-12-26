@@ -73,7 +73,9 @@ namespace Medieval
         static int HandArmor(Look k)
         {
             int slot = Wardrobe.At(k.parts,3);
-            return slot==1 || slot==2 || k.full!=null ? 3 : k.armor;
+            // 聖騎士與黑暗騎士的手甲在整套、混搭時都沿用鎖甲的霧面鍛鋼。
+            if (slot==1 || slot==2 || k.full!=null) return 2;
+            return k.armor;
         }
 
         static int HandSteel(Look k)

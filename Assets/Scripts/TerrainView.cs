@@ -12,6 +12,8 @@ namespace Medieval
         struct Vtx { public Vector3 p; public uint n; public Color32 w0; public Color32 w1; public Color32 ex; }
 
         const int Q = 32;
+        // 與建築分層，避免只查建築的射線（遮蔽、音效等）也命中地形。
+        const int TerrainLayer = 8;
         public static readonly int Chunks = (WorldMap.N - 1) / Q;
 
         static uint PackN(Vector3 n)
@@ -69,11 +71,13 @@ namespace Medieval
                     m.subMeshCount = 1;
                     m.SetSubMesh(0, new SubMeshDescriptor(0, idx.Length));
                     m.bounds = new Bounds(new Vector3(Q * C / 2, (lo + hi) / 2, Q * C / 2), new Vector3(Q * C, hi - lo + 1, Q * C));
-                    m.UploadMeshData(true);
-                    var go = new GameObject("地形 " + cx + "," + cz);
+                    var go = new GameObject("地形 " + cx + "," + cz) { layer = TerrainLayer };
                     go.transform.SetParent(root, false);
                     go.transform.position = org;
                     go.AddComponent<MeshFilter>().sharedMesh = m;
+                    // 趁網格仍可讀，直接用與 WorldMap.Height 相同的三角形建立碰撞。
+                    go.AddComponent<MeshCollider>().sharedMesh = m;
+                    m.UploadMeshData(true);
                     var r = go.AddComponent<MeshRenderer>();
                     r.sharedMaterial = mat;
                     r.lightProbeUsage = LightProbeUsage.Off; r.reflectionProbeUsage = ReflectionProbeUsage.Off;

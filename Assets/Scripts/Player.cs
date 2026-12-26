@@ -153,7 +153,12 @@ namespace Medieval
         void RootStep(Vector3 d)
         {
             if (!body.grounded || mount) return; var p = transform.position; foreach (var f in Enemies.active) { if (f.Dead || f.asleep) continue; var q = f.pos - p; if (Mathf.Abs(q.y) > 2) continue; q.y = 0; float m = f.radius + (G.cam.firstPerson ? f.beast ? .75f : 1f : .55f), l = q.magnitude; if (l < 1e-3f) continue; var n = q / l; float into = Vector3.Dot(d, n), room = Mathf.Max(0, l - m); if (into > room) d -= n * (into - room); }
-            body.cc.Move(d); var t = transform.position; if (body.onTerrain) { float g = WorldMap.Height(t.x, t.z); if (Mathf.Abs(g - t.y) < .5f) { transform.position = new Vector3(t.x, g, t.z); Physics.SyncTransforms(); } }
+            body.cc.Move(d);
+            if (!body.onTerrain) return;
+            // 移步跨上低階或地板時，貼地也要經過碰撞檢查。
+            var t = transform.position;
+            float dy = WorldMap.Height(t.x, t.z) - t.y;
+            if (Mathf.Abs(dy) < .5f) body.cc.Move(Vector3.up * dy);
         }
         void Animate(float dt)
         {

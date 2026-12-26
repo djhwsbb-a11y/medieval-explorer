@@ -5,6 +5,13 @@ namespace Medieval
     {
         bool videoMenu, filterMenu;
         int lastShadow=-1,lastLimit=-1;
+        const string DisplayModeKey="medieval_display_mode";
+        int displayMode=-1;
+        static readonly (string name, FullScreenMode mode)[] DisplayModes={
+            ("視窗化", FullScreenMode.Windowed),
+            ("全螢幕", FullScreenMode.ExclusiveFullScreen),
+            ("視窗化全螢幕（無邊框）", FullScreenMode.FullScreenWindow)
+        };
         static readonly string[] Profiles={"均衡","效能優先","精緻","自訂","內顯省電"};
         static readonly string[] Shadows={"柔和  125 公尺","硬邊  60 公尺","關","柔和  166 公尺"};
         static readonly string[] Grass={"完整","近景","稀疏","關"};
@@ -47,8 +54,23 @@ namespace Medieval
                 if(tex)tex.anisoLevel=mode==0?(name=="_ModTex"?4:2):1<<(mode-1);
             }
         }
+        void LoadDisplayMode()
+        {
+            int saved=PlayerPrefs.GetInt(DisplayModeKey,-1);
+            if(saved>=0 && saved<DisplayModes.Length)
+            {
+                displayMode=saved;
+                Screen.fullScreenMode=DisplayModes[displayMode].mode;
+                return;
+            }
+            // 首次啟動沿用系統視窗狀態，最大化視窗也歸在視窗化。
+            displayMode=0;
+            for(int i=0;i<DisplayModes.Length;i++)
+                if(DisplayModes[i].mode==Screen.fullScreenMode)displayMode=i;
+        }
         void ApplyVideo()
         {
+            if(displayMode<0)LoadDisplayMode();
             FilterTextures();
             bool economical=save.lightMode==1;
             Shader.SetGlobalFloat("_FinishStrength",economical || save.videoPreset==4 ? 0f : 1f);
@@ -99,7 +121,15 @@ namespace Medieval
             Cycle(5,0,"材質解析度",ref save.textureDrop,TextureLevels);
             Cycle(5,1,"非等向過濾",ref save.filtering,Filtering);
             string note=save.textureDrop==PixelTextures.Drop?"模型與環境貼圖解析度於重啟後生效。渲染高度以螢幕為限。":"已選擇新貼圖尺寸，套用並重新啟動遊戲後生效。";
-            if(Button(x+48,y+712,804,68,"風格濾鏡　"+Filters.All[Mathf.Clamp(save.filter,0,Filters.All.Length-1)].name+"　▶"))filterMenu=true;
+            if(Button(x+48,y+712,394,68,"顯示模式　"+DisplayModes[displayMode].name,22))
+            {
+                // 只切換視窗模式，渲染高度仍由 CameraRig 依視窗大小計算。
+                displayMode=(displayMode+1)%DisplayModes.Length;
+                Screen.fullScreenMode=DisplayModes[displayMode].mode;
+                PlayerPrefs.SetInt(DisplayModeKey,displayMode);
+                PlayerPrefs.Save();
+            }
+            if(Button(x+458,y+712,394,68,"風格濾鏡　"+Filters.All[Mathf.Clamp(save.filter,0,Filters.All.Length-1)].name+"　▶"))filterMenu=true;
             Text(x+24,y+790,852,42,note,22,Gold);
             if(Button(x+260,y+848,380,66,"套用並返回")){ApplySettings();Store();videoMenu=false;}
         }

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Medieval
 {
-    /// 角色與坐騎共用的移動：建築用碰撞體，地面用高度圖。
+    /// 角色與坐騎共用的移動：碰撞體承重，高度圖提供地形坡度與水深。
     public class Body
     {
         public CharacterController cc; public Transform t; public Vector3 vel; public bool grounded, water, onTerrain; public float floatDepth = 1.15f, treeRadius = 0.35f, maxSlope = 0.66f; public bool trees = true;
@@ -18,8 +18,7 @@ namespace Medieval
             var p = t.position; bool was = grounded;
             var h = new Vector3(vel.x, 0, vel.z);
             float g0 = WorldMap.Height(p.x, p.z);
-            onTerrain = p.y - g0 < 0.6f;
-            if (onTerrain && grounded)
+            if (p.y - g0 < 0.6f && grounded)
             {
                 var n = WorldMap.Normal(p.x, p.z);
                 if (n.y < maxSlope)
@@ -45,6 +44,10 @@ namespace Medieval
             water = g < -floatDepth && t.position.y < -floatDepth + 0.08f && !((f & CollisionFlags.Below) != 0 && t.position.y > -floatDepth);
             if (water) { gr = false; vel.y = Mathf.Lerp(vel.y, (-floatDepth - t.position.y) * 5, 1 - Mathf.Exp(-8 * dt)); }
             grounded = gr;
+            // 低矮的室內地板、橋頭和階梯也在貼地範圍內，避免腳步動畫下探到地板下的地形。
+            p = t.position;
+            onTerrain = p.y - g < 0.6f && !Physics.Raycast(p + Vector3.up * .1f,
+                Vector3.down, .2f, 1, QueryTriggerInteraction.Ignore);
             if (grounded && vel.y < 0) vel.y = -2;
         }
     }

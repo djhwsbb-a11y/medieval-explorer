@@ -15,7 +15,9 @@ namespace Medieval
             for (int i = 0; i < n; i++)
                 Asset(b, "fort_wall", Mat.T(-len / 2 + (i + .5f) * part, -2.5f, 0) *
                     Mat.RY(-90) * Mat.S(th / q.Size.x, tall, (part + .04f) / q.Size.z));
-            b.Block(0, -2.5f, 0, len, h + 2.5f, th * .83f);
+            b.Block(0, -2.5f, 0, len, h + 2.5f - .12f, th * .83f);
+            // 補到登城梯的邊緣，保留牆腳原本的通行空間。
+            b.Block(0, h - .12f, 0, len, .12f, th);
             b.Block(0, h, th * .29f, len, 1.07f, .43f);
         }
 
@@ -27,7 +29,7 @@ namespace Medieval
             Asset(b, "fort_tower", Mat.T(0, -2.36f, 0) * Mat.S(w, h + 2.36f, w));
             b.proxy ??= new MB();
             b.proxy.Push(b.m);
-            b.proxy.Cyl(0, -2.36f, 0, r * 1.07f, r * .84f, h + 2.36f, 16, L.Brick);
+            b.proxy.Cyl(0, -2.36f, 0, r * 1.07f, r * .84f, h + 2.36f, 16, L.Brick, roof ? -1 : L.Brick);
             b.proxy.Pop();
             if (roof)
             {
@@ -64,8 +66,8 @@ namespace Medieval
             int n = Mathf.CeilToInt(height / .22f);
             float step = len * .732f / n;
             for (int i = 0; i < n; i++)
-                b.Block(0, -.16f, -len * .5f + (i + .5f) * step, w * .78f, .16f + (i + 1) * height / n, step + .005f);
-            b.Block(0, -.16f, len * .366f, w * .93f, height + .16f, len * .27f);
+                b.Block(0, -.16f, -len * .5f + (i + .5f) * step, w, .16f + (i + 1) * height / n, step + .005f);
+            b.Block(0, -.16f, len * .366f, w, height + .16f, len * .27f);
             b.Pop();
         }
 
@@ -124,8 +126,10 @@ namespace Medieval
             for (int s = -1; s <= 1; s += 2)
             {
                 const float up = 4.58f;
-                FortStair(b, s * 15.25f, floor, 3.64f, up, 10.28f, 3.4f, 180);
-                TileFloor(b, s * 15, floor + up, -7.12f, 7.47f, 11.03f, true);
+                const float stairZ = 3.64f, stairLength = 10.28f;
+                const float landingStart = -12.635f, landingEnd = stairZ - stairLength / 2;
+                FortStair(b, s * 15.25f, floor, stairZ, up, stairLength, 3.4f, 180);
+                TileFloor(b, s * 15, floor + up, (landingStart + landingEnd) / 2, 7.47f, landingEnd - landingStart, true);
                 TileFloor(b, s * 12.26f, floor + up, 2.95f, 1.95f, 9.13f, true);
                 TileFloor(b, s * 13.07f, floor + up, -.15f, 2.16f, 3.12f, true);
                 WalkRail(b, s * 11.31f, floor + up, -2.3f, 19.6f, 90);
