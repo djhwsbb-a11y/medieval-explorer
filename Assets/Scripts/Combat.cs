@@ -30,8 +30,9 @@ namespace Medieval
             if (combo == 0) comboSet = (comboSet + 1 + (Random.value < .5f ? 1 : 0)) % 6;
             // 貼身時用站姿劈砍。只有主動朝前衝刺且有空間才接跳斬。
             bool room = focus == null || Gap() > reach;
+            var attackForward = Quaternion.Euler(0,attackYaw,0)*Vector3.forward;
             bool sprint = room && combo == 0 && pl.body.grounded && Input.GetKey(KeyCode.LeftShift) &&
-                          Vector3.Dot(pl.body.vel,pl.transform.forward) > 5.8f;
+                          Vector3.Dot(pl.body.vel,attackForward) > 5.8f;
             if (heavy)
             {
                 heavyAtk = true;
