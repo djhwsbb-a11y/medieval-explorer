@@ -108,8 +108,9 @@ namespace Medieval
             {
                 var s = Of(w);
                 float previous = atkT;
-                atkT += dt / dur;
-                if (!pl.mount && can) TrackAndStep(previous, dt);
+                bool track = !pl.mount && can;
+                if (!track || TurnToAttack(dt)) atkT += dt / dur;
+                if (track) StepIntoStrike(previous);
                 string wh = kicking || w == Weapon.None ? "whSmall" : Gear.Arms[Mathf.Clamp(pl.look.arm, 0, Gear.Arms.Length - 1)].wh;
                 float pitch = kicking ? .7f : heavyAtk ? .84f : 1;
                 if (!whooshed && (.40f - atkT) * dur * pitch <= Sfx.WhLead(wh)) { whooshed = true; G.sfx.Play(G.sfx.Wh(wh), heavyAtk ? 1 : .86f, pitch); } if (!struck && atkT >= 0.40f) { struck = true; Strike(s); }
@@ -161,7 +162,7 @@ namespace Medieval
             attackYaw = focus != null ? Yaw(focus.pos-pl.transform.position) : G.cam.yaw;
         }
 
-        void TrackAndStep(float previous, float dt)
+        bool TurnToAttack(float dt)
         {
             if (focus != null && !KeepFocus())
             {
@@ -182,6 +183,14 @@ namespace Medieval
                 float step = turn*(1-Mathf.Exp(-17*dt));
                 pl.heading += Mathf.Clamp(step,-720*dt,720*dt);
             }
+            // 背向較遠的目標時先轉進起手姿勢，保留整段前踏時間。
+            return atkT > 0 || focus == null || stride <= 0 || !RootMove ||
+                   !pl.body.grounded || G.cam.firstPerson ||
+                   Mathf.Abs(Mathf.DeltaAngle(pl.heading,attackYaw)) <= 18;
+        }
+
+        void StepIntoStrike(float previous)
+        {
             if (!RootMove || !pl.body.grounded || stride<=0) return;
             // 每刀只積分一次前踏，收招與轉身的腳部修正留給逆向運動學。
             float advance = stride*(IK.S(.025f,.40f,atkT)-IK.S(.025f,.40f,previous));
