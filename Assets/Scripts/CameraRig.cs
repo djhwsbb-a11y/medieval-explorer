@@ -62,7 +62,8 @@ namespace Medieval
             }
             rt.filterMode = pixelStyle ? FilterMode.Point : FilterMode.Bilinear;
             // 限制高解析度下的額外像素量，切換水質只重建倒影。
-            int rh = waterQuality==2 ? Mathf.Min(900, h*3/4) : Mathf.Min(540, h/(waterQuality==0 ? 4 : 2));
+            int rh = waterQuality==2 ? Mathf.Min(900, h*3/4) :
+                waterQuality==1 ? Mathf.Min(540,h/2) : Mathf.Min(270,h/4);
             int rw = Mathf.Max(1, Mathf.RoundToInt(w*(float)rh/h));
             if (reflRT && reflRT.width == rw && reflRT.height == rh) return;
             if (reflRT) { refl.targetTexture = null; reflRT.Release(); Destroy(reflRT); }
@@ -350,7 +351,9 @@ namespace Medieval
             RenderTexture a=null;
             if(rig.contactMode!=1) {
                 m.SetFloat("_AOSamples",rig.contactMode==2?20:12);
-                a=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.R8);
+                int aoHeight = Mathf.Min(h,rig.contactMode==2 ? 1080 : 720);
+                int aoWidth = Mathf.RoundToInt(aoHeight*(float)w/h);
+                a=RenderTexture.GetTemporary(aoWidth,aoHeight,0,RenderTextureFormat.R8);
                 a.filterMode=FilterMode.Bilinear;
                 Graphics.Blit(s,a,m,0);
             }

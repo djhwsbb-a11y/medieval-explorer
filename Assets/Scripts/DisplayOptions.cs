@@ -124,6 +124,9 @@ namespace Medieval
                 QualitySettings.shadowDistance=off?0:cheap?60:lastShadow==3?166:125;
                 QualitySettings.shadowResolution=cheap?ShadowResolution.Medium:lastShadow==3?ShadowResolution.VeryHigh:ShadowResolution.High;
                 QualitySettings.shadowCascades=off||cheap?0:lastShadow==3?4:2;
+                // 把近段集中在腳邊與街巷。高階在約 10、31、75 公尺切換。
+                QualitySettings.shadowCascade2Split=.16f;
+                QualitySettings.shadowCascade4Split=new Vector3(.06f,.19f,.45f);
                 if(G.sky && G.sky.sun)G.sky.sun.shadows=off?LightShadows.None:cheap?LightShadows.Hard:LightShadows.Soft;
             }
             if(lastLimit!=save.fpsLimit)
