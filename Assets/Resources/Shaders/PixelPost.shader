@@ -1,12 +1,24 @@
 Shader "Hidden/Medieval/PixelPost"
 {
     Properties { _MainTex ("", 2D) = "white" {} }
-    CGINCLUDE
+    HLSLINCLUDE
     #include "PixelCommon.cginc"
     sampler2D _MainTex; float4 _MainTex_TexelSize;
+    struct v2f_img { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+    v2f_img vert_img(float4 v : POSITION, float2 uv : TEXCOORD0)
+    {
+        v2f_img o; o.pos = float4(v.xy * 2 - 1, 0, 1); o.uv = uv;
+        #if UNITY_UV_STARTS_AT_TOP
+        // D3D: raster coordinates start at the top. Keep every blit (including
+        // the reduced depth, AO and cloud passes) in the source RT orientation.
+        o.pos.y = -o.pos.y;
+        if (_MainTex_TexelSize.y < 0) o.uv.y = 1 - o.uv.y;
+        #endif
+        return o;
+    }
     UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
     sampler2D _AOTex, _BloomTex, _RayTex, _VolTex; float4 _VolTex_TexelSize; float _VolOn, _MistOn; float4 _VolColor;
-    float _AOSamples; float4 _AOSize; sampler2D _SkyBank; float _ShowBank;
+    float _AOSamples; float4 _AOSize; sampler2D _SkyBank; float _ShowBank, _CloudEyeY;
     float2 _Tan;
     float4 _SunUV;   // xy 位置, z 強度, w 長寬比
     float4 _RayColor, _RayColorDir;
@@ -15,14 +27,14 @@ Shader "Hidden/Medieval/PixelPost"
     float3 Src(float2 uv) { return Finite(tex2Dlod(_MainTex, float4(uv, 0, 0)).rgb, 0); }
     float D(float2 uv) { return LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture, float4(uv, 0, 0))); }
     float3 VP(float2 uv) { float d = D(uv); return float3((uv * 2 - 1) * _Tan * d, d); }
-    ENDCG
+    ENDHLSL
     SubShader
     {
         Cull Off ZWrite Off ZTest Always
         // 0 環境遮蔽
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
             #pragma target 4.0
@@ -52,12 +64,12 @@ Shader "Hidden/Medieval/PixelPost"
                 float ao = saturate(1 - occ / _AOSamples * 2.3);
                 return lerp(ao, 1, saturate((p.z - 120) / 140));
             }
-            ENDCG
+            ENDHLSL
         }
         // 1 亮部擷取
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
             #pragma target 4.0
@@ -70,12 +82,12 @@ Shader "Hidden/Medieval/PixelPost"
                 float l = max(c.r, max(c.g, c.b));
                 return float4(c * (smoothstep(.78,1.62,l)/(1+.225*l)), 1);
             }
-            ENDCG
+            ENDHLSL
         }
         // 2 模糊
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
             #pragma target 4.0
@@ -87,12 +99,12 @@ Shader "Hidden/Medieval/PixelPost"
                 c += (tex2D(_MainTex, i.uv + e * 3.29).rgb + tex2D(_MainTex, i.uv - e * 3.29).rgb) * 0.094;
                 return float4(c, 1);
             }
-            ENDCG
+            ENDHLSL
         }
         // 3 陽光遮罩
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
             #pragma target 4.0
@@ -104,12 +116,12 @@ Shader "Hidden/Medieval/PixelPost"
                 float l = dot(Src(i.uv), float3(0.3, 0.59, 0.11));
                 return step(0.98, d) * g * g * smoothstep(0.45, 0.95, l);
             }
-            ENDCG
+            ENDHLSL
         }
         // 4 放射狀光束
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
             #pragma target 4.0
@@ -121,12 +133,12 @@ Shader "Hidden/Medieval/PixelPost"
                 for (int k = 0; k < 14; k++) { s += tex2Dlod(_MainTex, float4(uv, 0, 0)).r * w; tw += w; w *= 0.96; uv += dv; }
                 return s / tw;
             }
-            ENDCG
+            ENDHLSL
         }
         // 5 合成、描邊、調色、抖色
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
             #pragma target 4.0
@@ -197,7 +209,7 @@ Shader "Hidden/Medieval/PixelPost"
                 if (_MistOn > 0.5)
                 {
                     float2 ve = _VolTex_TexelSize.xy; float4 mv = (tex2D(_VolTex, uv + ve * float2(1, 1)) + tex2D(_VolTex, uv + ve * float2(-1, 1)) + tex2D(_VolTex, uv + ve * float2(1, -1)) + tex2D(_VolTex, uv + ve * float2(-1, -1))) * 0.25;
-                    c = lerp(c, _PixFogCol.rgb * (1.05 + _PixNight * 0.25), 0.82 * (1 - exp(-mv.g))); c += mv.b * float3(1.0, 0.56, 0.24) + mv.a * float3(0.25, 0.68, 1.0);
+                    c = lerp(c, _PixFogCol.rgb * (1.05 + _PixNight * 0.25), 0.56 * smoothstep(4,32,d) * (1 - exp(-max(0,mv.g)))); c += min(mv.b,.32) * float3(1.0, 0.56, 0.24) + min(mv.a,.12) * float3(0.55, 0.68, .82);
                 }
                 if (_VolOn > 0.5)
                 {
@@ -208,7 +220,9 @@ Shader "Hidden/Medieval/PixelPost"
                     c += _VolColor.rgb * vo * ph;
                 }
                 float4 bank=tex2D(_SkyBank,uv);
-                float layer=_ShowBank*smoothstep(.75,4,d);
+                // Reject cloud upsample bleed on geometry in front of the lower cloud deck.
+                float deck=max(abs(_CloudEyeY)-148,0);
+                float layer=_ShowBank*smoothstep(max(.75,deck*.65),max(4,deck*.78),d);
                 c=c*(1-bank.a*layer)+bank.rgb*layer;
                 // 色調映射：只壓縮高光，保留中間調
                 c *= 1.06;
@@ -220,7 +234,9 @@ Shader "Hidden/Medieval/PixelPost"
                 float l0 = dot(c, float3(0.3, 0.59, 0.11));
                 c *= lerp(float3(0.94, 0.98, 1.09), float3(1.045, 1.01, 0.95), smoothstep(0.08, 0.75, l0));
                 float lum = dot(c, float3(0.3, 0.59, 0.11));
-                c = lerp(lum.xxx, c, 1.08 - _Wet * 0.2);
+                // Muted daylight with warm emissive flame cores and readable night detail.
+                float ember=smoothstep(.23,.60,c.r-c.b)*smoothstep(.46,.91,c.r);
+                c = lerp(lum.xxx, c, lerp(.63 - _Wet*.09, .89, ember));
                 float gr = saturate((c.g - max(c.r * 0.92, c.b)) * 2.6); c = lerp(c, lerp(lum.xxx, c, 0.80) * float3(0.97, 0.93, 0.95), gr); // 草木不要過於螢光
                 c = saturate(c); c = lerp(c, c * c * (3 - 2 * c), 0.21);
                 { float mk = saturate(lens.z); c = lerp(c, c * 1.06 + 0.015, mk); c *= 1 - 0.16 * mk * smoothstep(0.55, 1.0, length(lens.xy)); c += saturate(lens.w) * (0.10 + 0.35 * dot(_AmbSky.rgb, 0.333)); c = lerp(c, c * float3(0.42, 0.04, 0.035) + float3(0.10, 0.003, 0.003) * (0.35 + dot(_AmbSky.rgb, 0.333)), saturate(gm) * 0.92); }
@@ -233,14 +249,14 @@ Shader "Hidden/Medieval/PixelPost"
                 if (_Underwater > 0.5) c = lerp(c, float3(0.12, 0.38, 0.5), 0.45);
                 return float4(c, 1);
             }
-            ENDCG
+            ENDHLSL
         }
 
         // 6. Sunlit, wind-advected cloud fields.
         // Integrate world-space cumulus cells between cloud base and top.
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert_img
             #pragma fragment cloud
             #pragma target 4.0
@@ -345,7 +361,7 @@ Shader "Hidden/Medieval/PixelPost"
                 }
                 return half4(color,1-transmittance);
             }
-            ENDCG
+            ENDHLSL
         }
 
     }

@@ -9,7 +9,7 @@ Shader "Medieval/PixelLit"
         _Flash ("Hit Flash", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
-    CGINCLUDE
+    HLSLINCLUDE
     #include "PixelCommon.cginc"
     Texture2D _KingOil, _CourtOil, _ForgeTex;
     float4 _Color;
@@ -33,7 +33,7 @@ Shader "Medieval/PixelLit"
         return 1;
         #endif
     }
-    float3 ObjPos() { return float3(unity_ObjectToWorld[0].w, unity_ObjectToWorld[1].w, unity_ObjectToWorld[2].w); }
+    float3 ObjPos() { return float3(GetObjectToWorldMatrix()[0].w, GetObjectToWorldMatrix()[1].w, GetObjectToWorldMatrix()[2].w); }
 
     float3 WorldVert(appdata v)
     {
@@ -61,7 +61,7 @@ Shader "Medieval/PixelLit"
             float d = distance(o.xz, _WorldSpaceCameraPos.xz);
             lp.xyz *= saturate((_FadeEnd - d) / (_FadeEnd * 0.25));
         }
-        float3 wp = mul(unity_ObjectToWorld, float4(lp.xyz, 1)).xyz;
+        float3 wp = mul(GetObjectToWorldMatrix(), float4(lp.xyz, 1)).xyz;
         float s = v.color.a;
         if (s > 0.001)
         {
@@ -73,7 +73,7 @@ Shader "Medieval/PixelLit"
         if (_GateTop > 0) wp.y=min(wp.y,_GateTop);
         return wp;
     }
-    ENDCG
+    ENDHLSL
 
     SubShader
     {
@@ -81,16 +81,15 @@ Shader "Medieval/PixelLit"
         Cull [_Cull]
         Pass
         {
-            Tags { "LightMode"="ForwardBase" }
-            CGPROGRAM
+            Tags { "LightMode"="UniversalForward" }
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _SHADOWS_SOFT
             #pragma target 4.0
-            #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma multi_compile_instancing
-            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
-            #include "AutoLight.cginc"
-
+            
             struct v2f
             {
                 float4 pos : SV_POSITION;
@@ -98,8 +97,7 @@ Shader "Medieval/PixelLit"
                 float3 wp : TEXCOORD1;
                 float3 n : TEXCOORD2;
                 float4 col : COLOR0;
-                SHADOW_COORDS(3)
-            };
+                            };
             v2f vert(appdata v)
             {
                 v2f o;
@@ -108,7 +106,7 @@ Shader "Medieval/PixelLit"
                 o.wp = WorldVert(v);
                 o.pos = UnityWorldToClipPos(lerp(_WorldSpaceCameraPos, o.wp, _Near)); // 第一人稱的手與武器往鏡頭縮，畫面不變但不會穿進場景
                 o.uv = v.uv;
-                o.n = SafeN(mul((float3x3)unity_ObjectToWorld, v.normal), float3(0,1,0));
+                o.n = SafeN(mul((float3x3)GetObjectToWorldMatrix(), v.normal), float3(0,1,0));
                 o.col = float4(v.color.rgb * _Color.rgb, 1);
                 if (_Vary > 0)
                 {
@@ -116,7 +114,6 @@ Shader "Medieval/PixelLit"
                     float h = Hash21(floor(p.xz * 3.1)), h2 = Hash21(floor(p.zx * 2.3) + 7);
                     if (v.uv.z > 15.5 && v.uv.z < 17.5) o.col.rgb *= 1 + _Vary * ((h2 - 0.5) * 0.30 + float3((h - 0.5) * 0.22, 0, (h - 0.5) * -0.16));
                 }
-                TRANSFER_SHADOW(o);
                 return o;
             }
             float4 frag(v2f i, float facing : VFACE) : SV_Target
@@ -201,7 +198,7 @@ Shader "Medieval/PixelLit"
                     float grass=saturate(.38+3.2*(s.alb.g-s.alb.r));
                     s.alb=lerp(s.alb,float3(.29,.365,.19)*(.49+1.15*s.alb.g),grass);
                 }
-                float sh = SHADOW_ATTENUATION(i);
+                float sh = PixShadow(i.wp);
                 float3 c = Shade(s, i.wp, sh, i.pos.xy, CloudShade(i.wp));
                 if(kind==7 || kind==8) c+=s.alb*(.25-.14*_PixNight);
                 // Close range facial fill, soft grazing highlights on hair and a small corneal glint.
@@ -264,33 +261,31 @@ Shader "Medieval/PixelLit"
                 c = Finite(c, s.alb * _AmbSky.rgb);
                 return float4(PixFogApply(c, i.wp), _FadeEnd > 0 ? 0 : 1);
             }
-            ENDCG
+            ENDHLSL
         }
         Pass
         {
             Tags { "LightMode"="ShadowCaster" }
             ZWrite On ZTest LEqual
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 4.0
-            #pragma multi_compile_shadowcaster
             #pragma multi_compile_instancing
-            #pragma instancing_options assumeuniformscaling nolightprobe nolightmap
             struct v2f { float4 pos : SV_POSITION; float3 uv : TEXCOORD0; };
             v2f vert(appdata v)
             {
                 v2f o;
                 UNITY_SETUP_INSTANCE_ID(v);
                 float3 wp = WorldVert(v);
-                if (unity_LightShadowBias.z != 0.0)
-                {
-                    float3 n = normalize(mul((float3x3)unity_ObjectToWorld, v.normal));
-                    float3 ld = normalize(UnityWorldSpaceLightDir(wp));
-                    float ca = dot(n, ld);
-                    wp -= n * (unity_LightShadowBias.z * sqrt(max(0, 1 - ca * ca)));
-                }
-                o.pos = UnityApplyLinearShadowBias(UnityWorldToClipPos(wp));
+                float3 n = SafeN(mul((float3x3)GetObjectToWorldMatrix(), v.normal), float3(0,1,0));
+                wp += n * 0.04 + _SunDirW.xyz * 0.06;
+                o.pos = UnityWorldToClipPos(wp);
+                #if UNITY_REVERSED_Z
+                o.pos.z = min(o.pos.z, o.pos.w * UNITY_NEAR_CLIP_VALUE);
+                #else
+                o.pos.z = max(o.pos.z, o.pos.w * UNITY_NEAR_CLIP_VALUE);
+                #endif
                 o.uv = float3(v.uv.xy, floor(v.uv.z + 0.5));
                 return o;
             }
@@ -299,7 +294,7 @@ Shader "Medieval/PixelLit"
                 if (i.uv.z < 99.5) clip(UNITY_SAMPLE_TEX2DARRAY_LOD(_PixTex, i.uv, 0).a - 0.5); else clip(_ModTex.SampleLevel(sampler_ModTex, float3(i.uv.xy, i.uv.z - 100), 1).a - 0.35);
                 return 0;
             }
-            ENDCG
+            ENDHLSL
         }
     }
 }

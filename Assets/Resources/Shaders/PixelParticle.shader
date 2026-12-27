@@ -7,9 +7,10 @@ Shader "Medieval/PixelParticle"
         Tags { "Queue"="Transparent" "RenderType"="Transparent" }
         Pass
         {
+            Tags { "LightMode"="UniversalForward" }
             Cull Off ZWrite Off Offset [_Off], [_Off]
             Blend [_Src] [_Dst]
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 4.0
@@ -18,7 +19,7 @@ Shader "Medieval/PixelParticle"
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             struct a { float4 v : POSITION; float4 c : COLOR; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float4 c : COLOR; float2 uv : TEXCOORD0; float4 sp : TEXCOORD1; };
-            v2f vert(a i) { v2f o; o.pos = UnityObjectToClipPos(i.v); o.c = i.c; o.uv = i.uv; o.sp = ComputeScreenPos(o.pos); o.sp.z = -UnityObjectToViewPos(i.v).z; return o; }
+            v2f vert(a i) { v2f o; o.pos = UnityObjectToClipPos(i.v); o.c = i.c; o.uv = i.uv; o.sp = PixScreenPos(o.pos); o.sp.z = -UnityObjectToViewPos(i.v).z; return o; }
             float Line(float2 p, float2 a, float2 b) { float2 d = b - a; return length(p - a - d * saturate(dot(p - a, d) / dot(d, d))); }
             float4 frag(v2f i) : SV_Target
             {
@@ -53,7 +54,7 @@ Shader "Medieval/PixelParticle"
                 if (s == 1 || s == 8 || s == 9) { float d = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.sp))); al *= saturate((d - i.sp.z) * (s == 1 ? 3 : 8) + 0.05); }
                 return float4(c, al);
             }
-            ENDCG
+            ENDHLSL
         }
     }
 }

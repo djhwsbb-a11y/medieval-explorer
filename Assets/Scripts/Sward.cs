@@ -51,24 +51,29 @@ namespace Medieval
         }
 
         static Mesh BladeMesh(int lod){
-            int count=lod==0?768:lod==1?180:40, sections=3-lod;
+            // 共用同一段亂數序列，遠近網格的草根與折彎位置相符。
+            const int nearCount=384;
+            int count=lod==0?nearCount:lod==1?90:20, sections=3-lod;
             var roots=new List<Vector2>(); var pos=new List<Vector3>(); var data=new List<Vector4>();var indices=new List<int>();
             var rng=new Rng(597);
             for(int i=0;i<count;i++){
                 // Low discrepancy coverage with jitter. Blades share a root but are free to bend.
                 float x=(Mathf.Repeat((i+.5f)*.754877666f+rng.Range(-.025f,.025f),1)-.5f)*Step;
                 float z=(Mathf.Repeat((i+.5f)*.569840291f+rng.Range(-.025f,.025f),1)-.5f)*Step;
-                float seed=rng.Next(),theta=rng.Range(0,2*Mathf.PI),h=rng.Range(.19f,.49f),bow=rng.Range(.085f,.39f);
-                float w=rng.Range(.011f,.027f);
+                float seed=rng.Next(),theta=rng.Range(0,2*Mathf.PI),h=rng.Range(.15f,.42f),bow=rng.Range(.14f,.56f);
+                float w=rng.Range(.009f,.021f);
+                // 風折的細莖在上段轉向地面，其餘保留高低不一的穗尖。
+                float kink=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.66f,.95f,seed));
                 Vector3 axis=new Vector3(Mathf.Cos(theta),0,Mathf.Sin(theta));
                 Vector3 lean=new Vector3(-axis.z,0,axis.x)*bow*h;
                 int start=pos.Count;
                 for(int j=0;j<=sections;j++){
                     float t=(float)j/sections;
-                    Vector3 at=new Vector3(x,-.047f+h*t,z)+lean*t*t;
+                    float fold=Mathf.Max(0,t-.58f)*kink;
+                    Vector3 at=new Vector3(x,-.047f+h*(t-1.16f*fold),z)+lean*(t*t+.83f*fold);
                     float half=w*(1-t*t);
                     for(int s=0;s<(j==sections?1:2);s++){
-                        pos.Add(at);roots.Add(new Vector2(x,z));data.Add(new Vector4((s==0?-1:1)*half,t,(i+.5f)/768f,seed));
+                        pos.Add(at);roots.Add(new Vector2(x,z));data.Add(new Vector4((s==0?-1:1)*half,t,(i+.5f)/nearCount,seed));
                     }
                     if(j==sections)break;
                     int o=start+j*2;

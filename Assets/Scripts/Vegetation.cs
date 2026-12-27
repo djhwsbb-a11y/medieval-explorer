@@ -20,25 +20,30 @@ namespace Medieval
         int patchX=int.MinValue, patchZ;
         static void Blossoms(SB b){
             var rng=new Rng(661);
-            for(int j=0;j<6;j++){
+            for(int j=0;j<3;j++){
                 float angle=j*2.4f;
                 var d=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
                 var foot=d*rng.Range(.08f,.27f);
-                var tip=foot+Vector3.up*rng.Range(.42f,.7f)+d*.12f;
-                b.Tint(0x638246); b.Loft2(foot,tip,.012f,.012f,.006f,.006f,L.Flat,4);
-                Vector3 n=(Vector3.up+d*rng.Range(.17f,.92f)).normalized;
+                var elbow=foot+Vector3.up*rng.Range(.27f,.46f)+d*.07f;
+                var tip=elbow+Vector3.up*rng.Range(-.06f,.08f)+d*.084f;
+                b.Tint(0x716046);
+                b.Loft2(foot,elbow,.010f,.010f,.006f,.006f,L.Flat,4);
+                b.Loft2(elbow,tip,.006f,.006f,.004f,.004f,L.Flat,4);
+                Vector3 n=(Vector3.up*rng.Range(.19f,.86f)+d).normalized;
                 Vector3 x=Vector3.Cross(d,n).normalized,z=Vector3.Cross(n,x);
-                float size=rng.Range(.043f,.075f);
+                float size=rng.Range(.034f,.057f);
+                // 一株只剩種莢，另外兩株保留不規則、向下捲的乾花瓣。
                 for(int k=0;k<9;k++){
+                    if(j==0 || rng.Next()<.32f)continue;
                     float a=k*Mathf.PI*2/9;
                     var r=x*Mathf.Cos(a)+z*Mathf.Sin(a);
-                    var w=Vector3.Cross(r,n)*(.205f*size);
-                    var c=tip+(r*.78f+n*.13f)*size;
-                    b.Tint(j%3==0?0xb6acff:j%3==1?0xffc049:0xfffae5);
+                    var w=Vector3.Cross(r,n)*(.154f*size);
+                    var c=tip+(r*.66f-n*.09f)*size;
+                    b.Tint(j==1?0xab9060:0xa18c73);
                     b.Tri(tip,c-w,c+w,n,L.Flat);
-                    b.Tri(c-w,c+w,tip+(r+n*.28f)*size,n,L.Flat);
+                    b.Tri(c-w,c+w,tip+(r*rng.Range(.79f,1.1f)-n*.37f)*size,n,L.Flat);
                 }
-                b.Tint(0xe99229);b.Loft2(tip-n*.004f,tip+n*.012f,.034f,.034f,.024f,.024f,L.Flat,7);
+                b.Tint(0x66482e);b.Loft2(tip-n*.008f,tip+n*.012f,.024f,.024f,.016f,.016f,L.Flat,7);
             }
             b.White();
         }
@@ -51,8 +56,8 @@ namespace Medieval
                 if(j==2)Blossoms(b);
                 for(int i=0;i<b.v.Count;i++){
                     var col=b.c[i];float t=Mathf.Clamp01(b.v[i].y/.4f);
-                    byte v=(byte)(166+89*t);
-                    b.c[i]=new Color32((byte)(v*col.r/255),(byte)(v*col.g/255),(byte)(v*col.b/255),(byte)(t*44));
+                    byte v=(byte)(144+111*t);
+                    b.c[i]=new Color32((byte)(v*col.r/255),(byte)(v*col.g/255),(byte)(v*col.b/255),(byte)(t*29));
                 }
                 meadow[j]=b.Build("草花"+j);
             }
@@ -279,17 +284,18 @@ namespace Medieval
                 Color32 w0 = WorldMap.W0At(x, z), w1 = WorldMap.W1At(x, z);
                 if (w0.r > 85 || w0.g > 90 || w0.b > 95 || w0.a > 70 || w1.a > 60) continue;
                 int k;
-                if (w1.b > 90) k = 2;
-                else if (w1.g > 80) { if (a > 0.5f) continue; k = h < 2 ? 3 : 0; }
-                else if (h < 2.8f) { if (a > 0.35f) continue; k = 3; }
+                if (w1.b > 90) { if (a > .55f) continue; k = 2; }
+                else if (w1.g > 80) { if (a > .21f) continue; k = h < 2 ? 3 : 0; }
+                else if (h < 2.8f) { if (a > .17f) continue; k = 3; }
                 else
                 {
                     float meadow = Noise.Fbm(x / 60, z / 60, 2, 95);
-                    if (WorldMap.ForestAt(x, z) > 0.3f && a > 0.45f) continue;
-                    if (a > 0.35f + meadow) continue;
-                    k = meadow > 0.56f && a < 0.22f ? 1 : 0;
-                    if (w1.r > 90 && k == 0) { if (a > 0.3f) continue; k = 2; sc *= 0.55f; }
+                    if (WorldMap.ForestAt(x, z) > 0.3f && a > .16f) continue;
+                    if (a > .06f + .43f*meadow) continue;
+                    k = meadow > .56f && a < .073f ? 1 : 0;
+                    if (w1.r > 90 && k == 0) { if (a > .13f) continue; k = 2; sc *= .55f; }
                 }
+                sc *= k<2 ? .8f : .74f;
                 if (o[k] == null) o[k] = new List<Matrix4x4>();
                 var n = WorldMap.Normal(x, z);
                 if (n.y < 0.72f) continue;

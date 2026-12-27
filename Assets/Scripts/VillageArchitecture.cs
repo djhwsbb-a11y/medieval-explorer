@@ -5,8 +5,8 @@ namespace Medieval
     /// Quaternius Medieval Village MegaKit 模組，正面 +Z，保留門洞和樓梯通道。
     public static partial class Structures
     {
-        static readonly int[] LimeWash = { 0xeddfca, 0xdad4c7, 0xcabbaf, 0xe7d1ad, 0xd2c7bb, 0xc4c4be, 0xd8bfaa, 0xe5d9b9 };
-        static readonly int[] Clay = { 0xf8d6b4, 0x8496b7, 0xaf9e93, 0x786f6b, 0xce9579, 0x969598, 0x8a837c };
+        static readonly int[] LimeWash = { 0xcfc8ba, 0xbfb8ac, 0xb0a696, 0xc9bda6, 0xb8b0a2, 0xa9a9a2, 0xbfb09c, 0xcabfa8 };
+        static readonly int[] Clay = { 0x7a3b30, 0x5d4a42, 0x6e3a2e, 0x4e423c, 0x83463a, 0x5a5a5e, 0x6b4a3a };
 
         static void WallRun(SB b, float width, float height, int k, bool door, bool stone, bool far, bool service = false, bool gallery = false)
         {
@@ -154,7 +154,7 @@ namespace Medieval
             Facade(b, w, d, y, h, k, true, stone, far, town && k % 3 == 0);
             if (upper) Facade(b, w, d, y + h, 3.1f, k + 3, false, false, far);
             float eaves = y + h + (upper ? 3.1f : 0);
-            RoofKit(b, w, d, eaves, w * (.49f + (k % 5) * .05f), k + style, far, true);
+            RoofKit(b, w, d, eaves, w * (.64f + (k % 5) * .05f), k + style, far, true);
             if (far) return b;
             TileFloor(b, 0, eaves, 0, w, d, true);
             if (upper)

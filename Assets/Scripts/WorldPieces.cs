@@ -9,6 +9,7 @@ namespace Medieval
     {
         public readonly List<(Vector3 pos,int kind)> stations=new List<(Vector3,int)>();
         public readonly List<Resting.Spot> seats = new List<Resting.Spot>();
+        internal List<Mat> outdoorBenches;
         public SB distant;
         public MB proxy;
         public void Block(float x, float y, float z, float w, float h, float d)
@@ -52,7 +53,8 @@ namespace Medieval
 
         public void MergeContents(SB other)
         {
-            foreach (var p in other.fires) fires.Add(m.P(p));
+            mounts.Include(other.mounts, m, v.Count);
+            foreach (var p in other.fires) { var q = m.P(new Vector3(p.x, p.y, p.z)); fires.Add(new Vector4(q.x, q.y, q.z, p.w * m.y.magnitude)); }
             foreach(var basin in other.basins) basins.Add(m*basin);
             foreach(var d in other.doors) Door(d.at,d.style);
             foreach(var st in other.stations) stations.Add((m.P(st.pos),st.kind));
@@ -81,7 +83,9 @@ namespace Medieval
         {
             bool solid = b.solid;
             b.solid = false;
-            b.Put(Mod.Get("wld_" + key), at);
+            var model = Mod.Get("wld_" + key);
+            b.mounts.Record(key, model, b.m * at, b.v.Count);
+            b.Put(model, at);
             b.solid = solid;
         }
 
@@ -224,7 +228,9 @@ namespace Medieval
             var b = new SB();
             float h = camp ? 3.85f : 5.1f;
             b.Tint(0x73523d);
-            b.BoxB(0, -.3f, 0, .14f, h + .6f, .14f, L.Plank);
+            // 旗架的牆端在局部 y=.73，城旗的放大倍率也要算進柱高。
+            float top = h - .53f + .80f * (camp ? 1.05f : 1.48f);
+            b.BoxB(0, -.3f, 0, .14f, top + .3f, .14f, L.Plank);
             b.White();
             Asset(b, camp ? "Banner_2" : "Banner_1", 0, h - .53f, 0, 180, camp ? 1.05f : 1.48f);
             return b;
@@ -250,16 +256,27 @@ namespace Medieval
                 case "dummy": return Prop("Dummy");
                 case "loot": return Supplies();
                 case "campfire":
-                    var b = new SB();
-                    Asset(b, "unlit-campfire-log-pile", 0, -.08f, 0, 0, .68f);
-                    b.Fire(0, .18f, 0, .85f, 16);
+                {
+                    // 石坑、炭床及原木長椅依各營地的地表另行安裝。
+                    var b = new SB(); b.solid = false;
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float a = i * 1.0472f + .3f;
+                        b.Tint(i % 2 == 0 ? 0x3a2c22 : 0x4a3626);
+                        b.Limb(new Vector3(Mathf.Cos(a) * .46f, .20f, Mathf.Sin(a) * .46f),
+                               new Vector3(Mathf.Cos(a) * .06f, .66f, Mathf.Sin(a) * .06f), .13f, .13f, .09f, .09f, L.Bark);
+                    }
+                    b.Tint(0x2a201c);
                     for (int i = 0; i < 3; i++)
                     {
-                        b.Push(Mat.RY(i * 120));
-                        Chair(b, 0, 0, 2.52f, 180, 1);
-                        b.Pop();
+                        float a = i * 2.094f + .8f;
+                        b.Limb(new Vector3(Mathf.Cos(a) * .40f, .225f, Mathf.Sin(a) * .40f),
+                               new Vector3(-Mathf.Cos(a) * .36f, .30f, -Mathf.Sin(a) * .36f), .11f, .11f, .10f, .10f, L.Bark);
                     }
+                    b.emis = 2; b.Tint(0xff8a3c); b.Blob(0, .30f, 0, .30f, .13f, .30f, 1, .3f, 99, L.Fire); b.emis = 0;
+                    b.White(); b.Fire(0, .36f, 0, .95f, 16);
                     return b;
+                }
                 default: return null;
             }
         }

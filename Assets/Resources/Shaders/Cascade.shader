@@ -5,8 +5,9 @@ Shader "Medieval/Cascade"
   Tags { "Queue"="Transparent" "RenderType"="Transparent" }
   Pass
   {
+   Tags { "LightMode"="UniversalForward" }
    Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
-   CGPROGRAM
+   HLSLPROGRAM
    #pragma target 4.5
    #pragma vertex vert
    #pragma fragment frag
@@ -15,7 +16,7 @@ Shader "Medieval/Cascade"
    V vert(float4 v:POSITION,float3 n:NORMAL,float2 uv:TEXCOORD0){
     V o;o.p=v.xyz;o.uv=uv;
     v.xz+=n.xz*uv.x*.00075*sin(uv.y*63-_PixTime*10);
-    o.n=UnityObjectToWorldNormal(n);o.wp=mul(unity_ObjectToWorld,v).xyz;o.pos=UnityWorldToClipPos(o.wp);return o;
+    o.n=UnityObjectToWorldNormal(n);o.wp=mul(GetObjectToWorldMatrix(),v).xyz;o.pos=UnityWorldToClipPos(o.wp);return o;
    }
    float4 frag(V i):SV_Target {
     float3 view=normalize(_WorldSpaceCameraPos-i.wp);
@@ -35,7 +36,7 @@ Shader "Medieval/Cascade"
     col+=sun*.85+light*(.17*wave+exp(-r*102)*.45+stream*(.15+.21*swirl));
     return float4(PixFogApply(col,i.wp),.62+stream*.13+f*.18);
    }
-   ENDCG
+   ENDHLSL
   }
  }
 }

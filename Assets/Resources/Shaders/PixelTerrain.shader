@@ -6,15 +6,15 @@ Shader "Medieval/PixelTerrain"
         Tags { "RenderType"="Opaque" "Queue"="Geometry+10" }
         Pass
         {
-            Tags { "LightMode"="ForwardBase" }
-            CGPROGRAM
+            Tags { "LightMode"="UniversalForward" }
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _SHADOWS_SOFT
             #pragma target 4.0
-            #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #include "PixelCommon.cginc"
-            #include "AutoLight.cginc"
-            struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 w0 : COLOR; float4 w1 : TEXCOORD0; float2 ex : TEXCOORD1; };
+                        struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float4 w0 : COLOR; float4 w1 : TEXCOORD0; float2 ex : TEXCOORD1; };
             struct v2f
             {
                 float4 pos : SV_POSITION;
@@ -23,16 +23,14 @@ Shader "Medieval/PixelTerrain"
                 float4 w0 : TEXCOORD2;
                 float4 w1 : TEXCOORD3;
                 float2 ex : TEXCOORD4;
-                SHADOW_COORDS(5)
-            };
+                            };
             v2f vert(appdata v)
             {
                 v2f o;
                 UNITY_INITIALIZE_OUTPUT(v2f, o);
-                o.wp = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.wp = mul(GetObjectToWorldMatrix(), v.vertex).xyz;
                 o.pos = UnityWorldToClipPos(o.wp);
                 o.n = v.normal; o.w0 = v.w0; o.w1 = v.w1; o.ex = v.ex;
-                TRANSFER_SHADOW(o);
                 return o;
             }
             /// 單一地表材質：近處細節、遠處放大旋轉取樣、各材質的色調變化
@@ -125,7 +123,7 @@ Shader "Medieval/PixelTerrain"
                 }
                 s.n = normalize(n + T * nm.x + B * nm.y);
                 if (i.wp.y > 0.3) ApplyWetDetail(s, n, i.wp, stoneWeight*(1-smoothstep(12,43,dist)),stoneHeight);
-                float sh = SHADOW_ATTENUATION(i);
+                float sh = PixShadow(i.wp);
                 float cs = CloudShade(i.wp);
                 float3 c = Shade(s, i.wp, sh, i.pos.xy, cs);
                 // 水底波光
@@ -138,20 +136,34 @@ Shader "Medieval/PixelTerrain"
                 }
                 return float4(PixFogApply(c, i.wp), 1);
             }
-            ENDCG
+            ENDHLSL
         }
         Pass
         {
             Tags { "LightMode"="ShadowCaster" }
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile_shadowcaster
-            #include "UnityCG.cginc"
-            struct v2f { V2F_SHADOW_CASTER; };
-            v2f vert(appdata_base v) { v2f o; TRANSFER_SHADOW_CASTER_NORMALOFFSET(o) return o; }
-            float4 frag(v2f i) : SV_Target { SHADOW_CASTER_FRAGMENT(i) }
-            ENDCG
+            #pragma target 4.0
+            #include "PixelCommon.cginc"
+                        struct v2f { float4 pos : SV_POSITION; };
+            struct appdata_shadow { float4 vertex : POSITION; float3 normal : NORMAL; };
+            v2f vert(appdata_shadow v)
+            {
+                v2f o;
+                float3 wp = mul(GetObjectToWorldMatrix(), v.vertex).xyz;
+                float3 n = SafeN(mul((float3x3)GetObjectToWorldMatrix(), v.normal), float3(0,1,0));
+                wp += n * 0.04 + _SunDirW.xyz * 0.06;
+                o.pos = UnityWorldToClipPos(wp);
+                #if UNITY_REVERSED_Z
+                o.pos.z = min(o.pos.z, o.pos.w * UNITY_NEAR_CLIP_VALUE);
+                #else
+                o.pos.z = max(o.pos.z, o.pos.w * UNITY_NEAR_CLIP_VALUE);
+                #endif
+                return o;
+            }
+            float4 frag(v2f i) : SV_Target { return 0; }
+            ENDHLSL
         }
     }
 }

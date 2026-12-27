@@ -307,7 +307,15 @@ namespace Medieval
         public void Draw(Hud h, float W, float H)
         {
             var cam = G.cam.cam; if (hurtK > 0.01f) h.Rect(0, 0, W, H, new Color(0.45f, 0.01f, 0.01f, hurtK * 0.10f)); else if (hp < 30 && !dead) h.Rect(0, 0, W, H, new Color(0.5f, 0, 0, 0.06f + 0.04f * Mathf.Sin(Time.time * 5)));
-            Bar(h, 32, 68, 330, 20, hp / MaxHp, shown / MaxHp, Red); h.Text(372, 58, 90, 40, Mathf.CeilToInt(hp).ToString(), 22, Paper, TextAnchor.MiddleLeft); h.Text(32, 94, 330, 32, "藥水 ×" + h.save.potions + "　Z 喝", 19, new Color(1, .62f, .55f), TextAnchor.MiddleLeft);
+            // Cinder UI 血條（左上）：back/fill/frame 三層真素材
+            if (h.uiBarBack) { var br = new Rect(36, 48, 380, 26); GUI.DrawTexture(br, h.uiBarBack, ScaleMode.StretchToFill, true);
+                if (h.uiBarFill) GUI.DrawTextureWithTexCoords(new Rect(br.x, br.y, br.width * Mathf.Clamp01(hp / MaxHp), br.height), h.uiBarFill, new Rect(0, 0, Mathf.Clamp01(hp / MaxHp), 1));
+                if (h.uiBarFrame) GUI.DrawTexture(br, h.uiBarFrame, ScaleMode.StretchToFill, true); }
+            else Bar(h, 36, 54, 360, 7, hp / MaxHp, shown / MaxHp, Red);
+            // 右下道具欄：藥水格（金細框）
+            float sx = W - 150, sy = H - 150; if (h.uiSlot) GUI.DrawTexture(new Rect(sx, sy, 96, 96), h.uiSlot, ScaleMode.StretchToFill, true); else h.Rect(sx, sy, 96, 96, new Color(0.05f, 0.04f, 0.03f, 0.72f));
+            var gd = new Color(0.72f, 0.58f, 0.32f, 0.9f); h.Rect(sx, sy, 96, 1.5f, gd); h.Rect(sx, sy + 94.5f, 96, 1.5f, gd); h.Rect(sx, sy, 1.5f, 96, gd); h.Rect(sx + 94.5f, sy, 1.5f, 96, gd);
+            h.Text(sx, sy + 14, 96, 40, "藥水", 24, Paper); h.Text(sx, sy + 52, 96, 34, "× " + h.save.potions, 22, new Color(1, .72f, .6f)); h.Text(sx - 30, sy + 100, 156, 30, "Z 喝", 18, new Color(0.82f, 0.76f, 0.62f));
             bool S(Vector3 p, out Vector2 o) { var v = cam.WorldToViewportPoint(p); o = new Vector2(v.x * W, (1 - v.y) * H); return v.z > 0.3f && v.x > -0.1f && v.x < 1.1f; }
             Enemies.Foe boss = null; foreach (var f in Enemies.active) { if (f.Dead || f.dummy) continue; if (f.boss) { if (f.aggro) boss = f; continue; } if (f.show <= 0) continue; if (S(f.pos + Vector3.up * (f.height + 0.35f), out var o)) { float w = 70; Bar(h, o.x - w / 2, o.y, w, 7, f.hp / f.max, f.lag / f.max, Red); } }
             foreach (var q in pops) if (S(q.p, out var o)) { var c = q.c; c.a = Mathf.Clamp01((0.95f - q.t) * 3); h.Text(o.x - 100, o.y - 20, 200, 40, q.s, q.size, c); }

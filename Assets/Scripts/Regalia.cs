@@ -86,6 +86,7 @@ namespace Medieval
         static void RoyalCanvas(SB b,int image,float x,float y,float z,float yaw,float w,float h)
         {
             bool solid=b.solid;b.solid=false;
+            int first = b.v.Count;
             b.Push(Mat.T(x,y,z)*Mat.RY(yaw));b.White();
             float a=w*.5f,d=h*.5f,r=image<0?.211f:.109f;
             b.Quad(V(a,-d,0),V(a,d,0),V(-a,d,0),V(-a,-d,0),L.Flat,true);
@@ -114,6 +115,8 @@ namespace Medieval
                     b.Tint(0xffd068);
                 }
             }
+            for (int s = -1; s <= 1; s += 2)
+                b.mounts.Wall("RoyalCanvas", b.m, V(s*a*.72f,d*.74f,-.227f), first, b.v.Count);
             b.White();b.Pop();b.solid=solid;
         }
         static void RoyalStandard(SB b,float x,float y,float z)

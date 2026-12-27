@@ -60,7 +60,7 @@ namespace Medieval
                 switch (s.kind)
                 {
                     case 0: L1("shrine", Structures.Shrine, 0, 0, 0); { var q = s.p; G.interacts.Add(new Interact { pos = () => q + Vector3.up, radius = 3, label = () => "祈禱", act = () => { if (G.player.combat.hp < Combat.MaxHp) G.player.combat.hp = Combat.MaxHp; G.hud.Say("你在神龕前靜靜站了一會兒，身上的傷口不再疼了。"); G.sfx.Play(G.sfx.chest, .25f, .8f); } }); } break;
-                    case 1: L1("campfire", Camps.Fire, 0, 0, 0); L1("tent3", () => Camps.Tent(0x6a7a8a), -4.4f, -4.4f, 40); L1("tent4", () => Camps.Tent(0xa89a70), 4.4f, -4.6f, -36); L1("cart", Structures.Cart, 6.8f, 1.4f, 70); break;
+                    case 1: FirePit.Spawn(O(s,0,0), s.yaw); L1("tent3", () => Camps.Tent(0x6a7a8a), -4.4f, -4.4f, 40); L1("tent4", () => Camps.Tent(0xa89a70), 4.4f, -4.6f, -36); L1("cart", Structures.Cart, 6.8f, 1.4f, 70); break;
                     case 2: { int v = r.Int(6); L1("house0_" + v, () => Structures.House(v + 1, 0), 0, -5, 0); L1("c_shed", Structures.Shed, 10, -5, -20); L1("c_garden", Structures.Garden, -9.5f, -2, 0); L1("c_garden", Structures.Garden, -9.5f, -8.5f, 0); L1("fieldfence", Structures.FieldFence, 0, 8.5f, 0); L1("fieldfence", Structures.FieldFence, -14, 0, 90); L1("hay", Structures.Hay, 8, 2.5f, 30); L1("scarecrow", Structures.Scarecrow, -9.5f, 3.5f, 10); L1("lantern", Structures.Lantern, 4.5f, 1.5f, 200); break; }
                     case 3: L1("ruintower", Structures.RuinTower, 0, 0, r.Next() * 360); break;
                     case 4: L1("brokencart", Structures.BrokenCart, 0, 0, r.Range(-40, 40)); break;

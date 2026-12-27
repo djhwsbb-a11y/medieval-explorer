@@ -11,13 +11,31 @@ namespace Medieval
     {
         public enum State { Loading, Title, Play, Pause, Map, Gear }
         public State state = State.Loading; public float load; public string loadText = ""; public Texture2D map; public SaveData save = new SaveData(); public bool hidden;
-        Font font; GUIStyle st; Texture2D px, arrow; float scale; string toast, say, hint, big, bigSub; float toastT, sayT, hintT, bigT; string region = ""; float regionCheck, saveT; Vector2 mapPan; float mapZoom = 1; bool help;
+        Font font; GUIStyle st; Texture2D px, arrow, parch;
+        public Texture2D uiPanel, uiBtn, uiBtnHover, uiDivider, uiCrest, uiBarBack, uiBarFill, uiBarFrame, uiSlot; // Cinder UI 真素材
+        float scale; string toast, say, hint, big, bigSub; float toastT, sayT, hintT, bigT; string region = ""; float regionCheck, saveT; Vector2 mapPan; float mapZoom = 1; bool help;
         static readonly Color Ink = new Color(0.13f, 0.10f, 0.12f), Paper = new Color(0.96f, 0.91f, 0.78f), Gold = new Color(0.95f, 0.76f, 0.32f), Wood = new Color(0.30f, 0.21f, 0.17f), WoodL = new Color(0.47f, 0.33f, 0.23f);
 
         public void Init()
         {
-            font = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Arial Unicode MS", "Arial" }, 32);
+            font = Font.CreateDynamicFontFromOSFont(new[] { "PMingLiU", "MingLiU", "Noto Serif CJK TC", "Songti TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Arial" }, 32);
             px = new Texture2D(1, 1); px.SetPixel(0, 0, Color.white); px.Apply();
+            // 程序羊皮紙/皮革材質：噪點纖維+暗角（原創生成，無外部素材）
+            parch = new Texture2D(256, 256) { wrapMode = TextureWrapMode.Repeat };
+            var rng = new System.Random(77);
+            for (int y = 0; y < 256; y++) for (int x = 0; x < 256; x++)
+            {
+                float n = (float)rng.NextDouble() * 0.10f + Mathf.Sin(x * 0.35f + Mathf.Sin(y * 0.11f) * 3f) * 0.02f + Mathf.Sin(y * 0.9f) * 0.015f;
+                float v = 1f - 0.35f * Mathf.Pow(Mathf.Abs(x / 255f - 0.5f) * 2f, 2f) * Mathf.Pow(Mathf.Abs(y / 255f - 0.5f) * 2f, 2f);
+                parch.SetPixel(x, y, new Color((0.16f + n) * v, (0.12f + n * 0.8f) * v, (0.09f + n * 0.55f) * v, 1f));
+            }
+            parch.Apply();
+            // Cinder UI (Ashbloom Games, free personal/commercial, no resell) 真素材
+            uiPanel = Resources.Load<Texture2D>("UI/window"); uiBtn = Resources.Load<Texture2D>("UI/btn_iron_l_normal");
+            uiBtnHover = Resources.Load<Texture2D>("UI/btn_ember_l_hover"); uiDivider = Resources.Load<Texture2D>("UI/divider_ornate");
+            uiCrest = Resources.Load<Texture2D>("UI/crest_ember"); uiBarBack = Resources.Load<Texture2D>("UI/bar_l_back");
+            uiBarFill = Resources.Load<Texture2D>("UI/bar_l_fill_health"); uiBarFrame = Resources.Load<Texture2D>("UI/bar_l_frame");
+            uiSlot = Resources.Load<Texture2D>("UI/slot_empty");
             string[] a = { "....#....", "...###...", "...###...", "..#####..", "..#####..", ".#######.", ".###.###.", "###...###", "#.......#" };
             arrow = new Texture2D(9, 9) { filterMode = FilterMode.Point }; for (int y = 0; y < 9; y++) for (int x = 0; x < 9; x++) arrow.SetPixel(x, 8 - y, a[y][x] == '#' ? Color.white : Color.clear); arrow.Apply();
             string s = PlayerPrefs.GetString("medieval_save", "");
@@ -95,7 +113,19 @@ namespace Medieval
         public void Rect(float x, float y, float w, float h, Color c) { GUI.color = c; GUI.DrawTexture(new Rect(x, y, w, h), px); GUI.color = Color.white; }
         void Panel(float x, float y, float w, float h, float a = 0.94f)
         {
-            const float u = 4; Color ink = Ink, wd = Wood, wl = WoodL; ink.a = wd.a = wl.a = a; Rect(x + u, y, w - 2 * u, h, ink); Rect(x, y + u, u, h - 2 * u, ink); Rect(x + w - u, y + u, u, h - 2 * u, ink); Rect(x + u, y + u, w - 2 * u, h - 2 * u, wd); Rect(x + u, y + u, w - 2 * u, u, wl); Rect(x + u, y + u, u, h - 2 * u, wl);
+            // 中世紀材質面板：深色羊皮紙底＋金色細線邊框＋四角鉚釘（半透明深底）
+            if (uiPanel) { GUI.color = new Color(1, 1, 1, a); GUI.DrawTexture(new Rect(x, y, w, h), uiPanel, ScaleMode.StretchToFill, true); GUI.color = Color.white; return; }
+            GUI.color = new Color(1, 1, 1, a * 0.92f); GUI.DrawTextureWithTexCoords(new Rect(x, y, w, h), parch, new Rect(0, 0, w / 256f, h / 256f)); GUI.color = Color.white;
+            var gold = new Color(0.72f, 0.58f, 0.32f, a * 0.9f); var dim = new Color(0.45f, 0.36f, 0.20f, a * 0.8f);
+            Rect(x, y, w, 1.5f, gold); Rect(x, y + h - 1.5f, w, 1.5f, gold); Rect(x, y, 1.5f, h, gold); Rect(x + w - 1.5f, y, 1.5f, h, gold);
+            Rect(x + 5, y + 5, w - 10, 1f, dim); Rect(x + 5, y + h - 6, w - 10, 1f, dim); Rect(x + 5, y + 5, 1f, h - 10, dim); Rect(x + w - 6, y + 5, 1f, h - 10, dim);
+            var rivet = new Color(0.62f, 0.50f, 0.28f, a);
+            Rect(x + 3, y + 3, 4, 4, rivet); Rect(x + w - 7, y + 3, 4, 4, rivet); Rect(x + 3, y + h - 7, 4, 4, rivet); Rect(x + w - 7, y + h - 7, 4, 4, rivet);
+        }
+        void GoldRule(float cx, float y, float half)
+        {
+            var gold = new Color(0.72f, 0.58f, 0.32f, 0.85f);
+            Rect(cx - half, y, half * 2, 1.5f, gold); Rect(cx - 4, y - 3.5f, 8, 8, gold);
         }
         public void Text(float x, float y, float w, float h, string s, int size, Color c, TextAnchor a = TextAnchor.MiddleCenter, bool shadow = true, bool bold = true)
         {
@@ -104,7 +134,7 @@ namespace Medieval
         }
         bool Button(float x, float y, float w, float h, string s, int fontSize=26)
         {
-            var r = new Rect(x, y, w, h); bool hov = r.Contains(Event.current.mousePosition); Panel(x, y, w, h); if (hov) Rect(x + 8, y + 8, w - 16, h - 16, new Color(0.95f, 0.76f, 0.32f, 0.28f)); Text(x, y, w, h, s, fontSize, hov ? Gold : Paper);
+            var r = new Rect(x, y, w, h); bool hov = r.Contains(Event.current.mousePosition); if (uiBtn) GUI.DrawTexture(r, hov && uiBtnHover ? uiBtnHover : uiBtn, ScaleMode.StretchToFill, true); else Panel(x, y, w, h); Text(x, y, w, h, s, fontSize, hov ? Gold : Paper);
             if (hov && Event.current.type == EventType.MouseDown && Event.current.button == 0) { Event.current.Use(); G.sfx.Play(G.sfx.leather, 0.5f); return true; } return false;
         }
         float Slider(float x, float y, float w, string name, float v, float lo, float hi, string shown)
@@ -115,11 +145,19 @@ namespace Medieval
 
         void OnGUI()
         {
-            if (font == null || Event.current.type == EventType.Layout) return; scale = Screen.height / 1080f; GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1)); float W = Screen.width / scale, H = 1080;
+            if (!Application.isPlaying || font == null || Event.current.type == EventType.Layout) return; scale = Screen.height / 1080f; GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1)); float W = Screen.width / scale, H = 1080;
             switch (state)
             {
                 case State.Loading:
-                    Rect(0, 0, W, H, new Color(0.10f, 0.09f, 0.13f)); Text(0, 380, W, 90, "艾登堡紀行", 76, Paper); Text(0, 480, W, 40, loadText, 26, new Color(0.8f, 0.75f, 0.65f)); Panel(W / 2 - 300, 560, 600, 36); Rect(W / 2 - 290, 570, 580 * Mathf.Clamp01(load), 16, Gold); break;
+                    Rect(0, 0, W, H, Color.black);
+                    if (uiCrest) GUI.DrawTexture(new Rect(W / 2 - 70, 150, 140, 140), uiCrest, ScaleMode.ScaleToFit, true); Text(0, 340, W, 80, "艾登堡紀行", 64, Paper); if (uiDivider) GUI.DrawTexture(new Rect(W / 2 - 260, 428, 520, 24), uiDivider, ScaleMode.StretchToFill, true); else GoldRule(W / 2, 440, 220);
+                    Text(0, 460, W, 36, loadText, 24, new Color(0.78f, 0.72f, 0.60f));
+                    Rect(W / 2 - 260, 540, 520, 2, new Color(0.30f, 0.26f, 0.18f));
+                    Rect(W / 2 - 260, 540, 520 * Mathf.Clamp01(load), 2, Gold);
+                    string[] tips = { "火把與營火的火光，會照亮附近的牆面與霧氣。", "城牆上的垛口之後，守衛的視線少有死角。", "夜裡窗戶透出的暖光，是村莊還醒著的證明。", "陡峭的屋頂讓積雪與雨水無處停留。", "旗串的兩端，總該繫在柱子或屋簷上。", "霧起時，遠山只剩下輪廓。" };
+                    Text(W / 2 - 420, H - 190, 840, 60, tips[(int)(Time.realtimeSinceStartup / 4f) % tips.Length], 23, new Color(0.82f, 0.76f, 0.62f));
+                    GoldRule(W / 2, H - 130, 160);
+                    break;
                 case State.Title:
                     if (hidden) break; Text(0, 150, W, 130, "艾登堡紀行", 112, Paper); Text(0, 285, W, 50, "騎上馬，駕著龍，去看遍這片大陸", 30, Gold); float y = 640; if (save.has) { if (Button(W / 2 - 170, y, 340, 70, "繼續旅程")) Begin(true); y += 86; } if (Button(W / 2 - 170, y, 340, 70, save.has ? "重新開始" : "開始旅程")) Begin(false); y += 86; if (Button(W / 2 - 170, y, 340, 70, "離開")) Quit(); break;
                 case State.Play: if (!hidden) DrawPlay(W, H); break;
@@ -138,6 +176,7 @@ namespace Medieval
 
         void DrawPlay(float W, float H)
         {
+            if (G.cam == null || G.player == null) return;
             Track(W); if(link.HasRemote){var r=link.Remote;var peerGap=new Vector3(r.X,r.Y,r.Z)-G.player.transform.position;Text(W-440,315,410,38,"同行者　"+Mathf.RoundToInt(peerGap.magnitude)+" 公尺",20,Paper,TextAnchor.MiddleRight);}
             var p = G.cam.focus; float S = 230, mx = W - S - 28, my = 28; Panel(mx - 8, my - 8, S + 16, S + 16); float span = G.player.mount is Dragon ? 0.26f : 0.13f; float u = (p.x + WorldMap.Half) / WorldMap.Size, v = (p.z + WorldMap.Half) / WorldMap.Size; Rect(mx, my, S, S, new Color(0.15f, 0.33f, 0.55f)); GUI.DrawTextureWithTexCoords(new Rect(mx, my, S, S), map, new Rect(u - span / 2, v - span / 2, span, span));
             for (int i = 0; i < WorldMap.Pois.Count; i++) { var q = WorldMap.Pois[i]; float ix = ((q.x + WorldMap.Half) / WorldMap.Size - u) / span + 0.5f, iy = 0.5f - ((q.z + WorldMap.Half) / WorldMap.Size - v) / span; if (ix < 0.03f || ix > 0.97f || iy < 0.03f || iy > 0.97f) continue; Icon(mx + ix * S, my + iy * S, 7, (save.found >> i & 1) == 1); }
@@ -273,3 +312,5 @@ namespace Medieval
         }
     }
 }
+
+// urp build trigger

@@ -6,7 +6,7 @@ Shader "Medieval/PixelSky"
         Cull Off ZWrite Off
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 4.0
@@ -69,7 +69,7 @@ Shader "Medieval/PixelSky"
                 }
                 return float4(c, 1);
             }
-            ENDCG
+            ENDHLSL
         }
     }
 }

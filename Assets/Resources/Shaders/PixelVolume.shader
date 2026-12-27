@@ -6,33 +6,26 @@ Shader "Hidden/Medieval/PixelVolume"
         Cull Off ZWrite Off ZTest Always
         Pass
         {
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _SHADOWS_SOFT
             #pragma target 4.0
             #include "PixelCommon.cginc"
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             UNITY_DECLARE_SHADOWMAP(_SunCascade);
             float4 _VCamPos, _VFwd, _VRight, _VUp; float4 _VRes; float _VDist; sampler2D _GroundH; float4 _MistP;
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
-            v2f vert(uint id : SV_VertexID)
+            v2f vert(float4 v : POSITION, float2 uv : TEXCOORD0)
             {
-                v2f o; o.uv = float2((id << 1) & 2, id & 2); o.pos = float4(o.uv * 2 - 1, 0, 1);
+                v2f o; o.pos = float4(v.xy * 2 - 1, 0, 1); o.uv = uv;
                 #if UNITY_UV_STARTS_AT_TOP
-                o.pos.y *= -1;
+                o.pos.y = -o.pos.y;
                 #endif
                 return o;
             }
-            float SunAt(float3 wp)
-            {
-                float3 c0 = wp - unity_ShadowSplitSpheres[0].xyz, c1 = wp - unity_ShadowSplitSpheres[1].xyz, c2 = wp - unity_ShadowSplitSpheres[2].xyz, c3 = wp - unity_ShadowSplitSpheres[3].xyz;
-                float4 d2 = float4(dot(c0, c0), dot(c1, c1), dot(c2, c2), dot(c3, c3));
-                float4 w = d2 < unity_ShadowSplitSqRadii; w.yzw = saturate(w.yzw - w.xyz);
-                if (dot(w, 1) < 0.5) return 1;
-                float4 p = float4(wp, 1);
-                float3 sc = mul(unity_WorldToShadow[0], p).xyz * w.x + mul(unity_WorldToShadow[1], p).xyz * w.y + mul(unity_WorldToShadow[2], p).xyz * w.z + mul(unity_WorldToShadow[3], p).xyz * w.w;
-                return UNITY_SAMPLE_SHADOW(_SunCascade, sc);
-            }
+            float SunAt(float3 wp) { return PixShadow(wp); }
             // 附近燈火照亮霧氣：x 暖色, y 冷色
             float2 LampAt(float3 wp)
             {
@@ -65,7 +58,7 @@ Shader "Hidden/Medieval/PixelVolume"
                 }
                 return float4(s / _VDist, mist * 0.0125, lamp * 0.036);
             }
-            ENDCG
+            ENDHLSL
         }
     }
 }

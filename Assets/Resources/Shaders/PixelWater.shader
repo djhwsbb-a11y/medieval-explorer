@@ -5,9 +5,10 @@ Shader "Medieval/PixelWater"
         Tags { "RenderType"="Transparent" "Queue"="Transparent-50" }
         Pass
         {
+            Tags { "LightMode"="UniversalForward" }
             ZWrite Off Cull Off
             Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
-            CGPROGRAM
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 4.0
@@ -23,9 +24,9 @@ Shader "Medieval/PixelWater"
             v2f vert(float4 v : POSITION)
             {
                 v2f o;
-                o.wp = mul(unity_ObjectToWorld, v).xyz;
+                o.wp = mul(GetObjectToWorldMatrix(), v).xyz;
                 o.pos = UnityWorldToClipPos(o.wp);
-                o.sp = ComputeScreenPos(o.pos);
+                o.sp = PixScreenPos(o.pos);
                 o.sp.z = -mul(UNITY_MATRIX_V, float4(o.wp, 1)).z;
                 return o;
             }
@@ -80,7 +81,7 @@ Shader "Medieval/PixelWater"
                 a = max(a, saturate(foam));
                 return float4(PixFogApply(c, i.wp), a);
             }
-            ENDCG
+            ENDHLSL
         }
     }
 }

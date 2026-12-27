@@ -8,18 +8,17 @@ namespace Medieval
 
     public partial class SB : MB
     {
-        public readonly List<LampDef> lamps = new List<LampDef>(); public readonly List<Vector3> fires = new List<Vector3>();
+        public readonly List<LampDef> lamps = new List<LampDef>(); public readonly List<Vector4> fires = new List<Vector4>(); // xyz 位置, w 火焰大小
         public void Lamp(float x, float y, float z, float range, float r, float g, float b, bool always = false)
         {
             lamps.Add(new LampDef { p = m.P(new Vector3(x, y, z)), range = range, col = new Color(r, g, b), always = always });
         }
         public void Fire(float x, float y, float z, float s, float range)
         {
-            var sv = solid; solid = false; var e = emis; emis = 2; var tt = tint; White();
-            sway = 60;
-            Cyl(x, y, z, s * 0.5f, s * 0.12f, s * 1.3f, 5, L.Fire);
-            sway = 0; emis = e; solid = sv; tint = tt;
-            if (s > .22f) fires.Add(m.P(new Vector3(x, y, z))); Lamp(x, y + s, z, range, 1.5f, 0.85f, 0.38f, true);
+            // 不再放綠色錐體模型：只登記火源，火焰由 Flames 系統以程序化火舌 shader 繪製。
+            var pos = m.P(new Vector3(x, y, z));
+            fires.Add(new Vector4(pos.x, pos.y, pos.z, s * m.y.magnitude));
+            Lamp(x, y + s, z, range, 1.5f, 0.85f, 0.38f, true);
         }
     }
 

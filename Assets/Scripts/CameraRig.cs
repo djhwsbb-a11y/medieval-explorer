@@ -38,8 +38,16 @@ namespace Medieval
             cam.nearClipPlane = 0.2f; cam.farClipPlane = 4200; cam.allowHDR = true; cam.allowMSAA = false; cam.renderingPath = RenderingPath.Forward;
             cam.clearFlags = CameraClearFlags.Skybox; cam.depthTextureMode = DepthTextureMode.Depth; cam.useOcclusionCulling = false; cam.depth = 0;
             post = go.AddComponent<PixelPost>(); post.Init(this);
+            // SSGI 全域 Volume（UnitySSGIURP）
+            var volGo = new GameObject("SSGI Volume"); volGo.transform.SetParent(transform);
+            var vol = volGo.AddComponent<UnityEngine.Rendering.Volume>();
+            vol.isGlobal = true; vol.priority = 10;
+            vol.sharedProfile = Resources.Load<UnityEngine.Rendering.VolumeProfile>("SSGIVolume");
+            var uacd = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            if (!uacd) uacd = go.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            uacd.renderPostProcessing = true;
             var d = new GameObject("顯示鏡頭"); d.transform.SetParent(transform);
-            display = d.AddComponent<Camera>(); display.cullingMask = 0; display.clearFlags = CameraClearFlags.SolidColor; display.backgroundColor = Color.black; display.depth = 10; display.allowHDR = false; display.allowMSAA = false;
+            display = d.AddComponent<Camera>(); display.enabled = false; display.cullingMask = 0; display.clearFlags = CameraClearFlags.SolidColor; display.backgroundColor = Color.black; display.depth = 10; display.allowHDR = false; display.allowMSAA = false;
             d.AddComponent<Present>().rig = this;
             var r = new GameObject("倒影鏡頭"); r.transform.SetParent(transform);
             refl = r.AddComponent<Camera>(); refl.allowHDR = true; refl.allowMSAA = false; refl.depth = -20; refl.renderingPath = RenderingPath.Forward; refl.clearFlags = CameraClearFlags.Skybox; refl.useOcclusionCulling = false;
@@ -50,6 +58,7 @@ namespace Medieval
         }
 
         public RenderTexture Target { get { return rt; } }
+        public RenderTexture Posted { get { return post && post.Final ? post.Final : rt; } }
 
         void Resize()
         {
@@ -220,9 +229,12 @@ namespace Medieval
 
     public class Reflector : MonoBehaviour
     {
-        public CameraRig rig; float sd; Camera c;
-        void Awake() { c = GetComponent<Camera>(); }
-        void OnPreCull()
+        public CameraRig rig; Camera c;
+        void Awake() { c = GetComponent<Camera>(); UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += OnBeginCam; UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCam; }
+        void OnDestroy() { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCam; UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCam; }
+        void OnBeginCam(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam) { if (cam == c) Setup(); }
+        void OnEndCam(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam) { if (cam == c) GL.invertCulling = false; }
+        void Setup()
         {
             var m = rig.cam; var R = Matrix4x4.identity; R.m11 = -1; // 對 y = 0 平面鏡射
             c.worldToCameraMatrix = m.worldToCameraMatrix * R;
@@ -231,10 +243,8 @@ namespace Medieval
             c.projectionMatrix = Matrix4x4.Perspective(m.fieldOfView, m.aspect, c.nearClipPlane, c.farClipPlane);
             var v = c.worldToCameraMatrix; var pp = v.MultiplyPoint(new Vector3(0, -0.05f, 0)); var pn = v.MultiplyVector(Vector3.up).normalized;
             c.projectionMatrix = c.CalculateObliqueMatrix(new Vector4(pn.x, pn.y, pn.z, -Vector3.Dot(pp, pn)));
-            sd = QualitySettings.shadowDistance; QualitySettings.shadowDistance = 0;
+            GL.invertCulling = true;
         }
-        void OnPreRender() { GL.invertCulling = true; }
-        void OnPostRender() { GL.invertCulling = false; QualitySettings.shadowDistance = sd; }
     }
 
     /// 每格更新一面的小型環境貼圖，供金屬、窗戶、積水反射
@@ -274,19 +284,19 @@ namespace Medieval
     /// 在太陽陰影計算時插入體積光
     public class VolumeLight : MonoBehaviour
     {
-        public CameraRig rig; public RenderTexture rt; Material m; Light l; Texture2D gh; UnityEngine.Rendering.CommandBuffer a, b;
+        public CameraRig rig; public RenderTexture rt; Material m; Texture2D gh;
         void Start()
         {
-            l = GetComponent<Light>(); m = new Material(Shader.Find("Hidden/Medieval/PixelVolume"));
-            a = new UnityEngine.Rendering.CommandBuffer { name = "取得陰影貼圖" }; a.SetGlobalTexture("_SunCascade", UnityEngine.Rendering.BuiltinRenderTextureType.CurrentActive); l.AddCommandBuffer(UnityEngine.Rendering.LightEvent.AfterShadowMap, a);
-            b = new UnityEngine.Rendering.CommandBuffer { name = "體積光" }; l.AddCommandBuffer(UnityEngine.Rendering.LightEvent.BeforeScreenspaceMask, b);
+            m = new Material(Shader.Find("Hidden/Medieval/PixelVolume"));
         }
+        /// URP 沒有 LightEvent command buffer，改在後製前手動 blit（深度貼圖此時仍綁定）。
+        public void Render() { if (rt && m) Graphics.Blit(Texture2D.blackTexture, rt, m, 0); }
         void OnDestroy() { if (rt) rt.Release(); if (gh) Destroy(gh); }
         public void Sync()
         {
             if (!rig || !rig.Target || m == null) return;
             if (!rig.volumetric) {
-                if(rt){b.Clear();rt.Release();Destroy(rt);rt=null;}
+                if(rt){rt.Release();Destroy(rt);rt=null;}
                 return;
             }
             int h = Mathf.Min(540, rig.Target.height/2);
@@ -295,7 +305,6 @@ namespace Medieval
             {
                 if(rt){rt.Release();Destroy(rt);} rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGBHalf) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, name = "VolRT" }; rt.Create();
                 var oldTarget=RenderTexture.active;RenderTexture.active=rt;GL.Clear(false,true,Color.clear);RenderTexture.active=oldTarget;
-                b.Clear(); b.SetRenderTarget(rt); b.ClearRenderTarget(false,true,Color.clear); b.DrawProcedural(Matrix4x4.identity, m, 0, MeshTopology.Triangles, 3);
             }
             var c = rig.cam; var t = c.transform; float k = Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad); float gy = WorldMap.H != null ? Mathf.Max(0, WorldMap.Height(t.position.x, t.position.z)) : 0;
             m.SetVector("_VCamPos", new Vector4(t.position.x, t.position.y, t.position.z, gy)); m.SetVector("_VFwd", t.forward); m.SetVector("_VRight", t.right * k * c.aspect); m.SetVector("_VUp", t.up * k); m.SetVector("_VRes", new Vector4(w, h, 0, 0)); m.SetFloat("_VDist", 170);
@@ -307,7 +316,14 @@ namespace Medieval
     public class Present : MonoBehaviour
     {
         public CameraRig rig;
-        void OnRenderImage(RenderTexture s, RenderTexture d) { Graphics.Blit(rig.Target, d); }
+        // URP 不呼叫 OnRenderImage；後製完成的畫面用 IMGUI 貼滿螢幕（HUD 在其上）。
+        void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint || !rig) return;
+            var tex = rig.Posted; if (!tex) return;
+            GUI.depth = 1000; GUI.matrix = Matrix4x4.identity;
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), tex, ScaleMode.StretchToFill, false);
+        }
     }
 
     public class PixelPost : MonoBehaviour
@@ -315,19 +331,23 @@ namespace Medieval
         CameraRig rig; Material m;
         public float ao = 0.85f, bloom = 0.60f, outline = 1, levels = 44;
         Texture3D density;
+        public RenderTexture Final { get; private set; }
         public void Init(CameraRig r) {
             rig=r; m=new Material(Shader.Find("Hidden/Medieval/PixelPost"));
+            UnityEngine.Rendering.RenderPipelineManager.endCameraRendering += OnEndCam;
             density=new Texture3D(64,64,64,TextureFormat.R8,false){filterMode=FilterMode.Bilinear,wrapMode=TextureWrapMode.Repeat};
             density.SetPixelData(Resources.Load<TextAsset>("Cirrus").bytes,0);
             density.Apply(false,true);
             m.SetTexture("_Wisps",density);
         }
-        void OnDestroy(){if(density)Destroy(density);if(m)Destroy(m);}
+        void OnDestroy(){UnityEngine.Rendering.RenderPipelineManager.endCameraRendering -= OnEndCam; if(density)Destroy(density);if(m)Destroy(m);if(Final){Final.Release();Destroy(Final);}}
+        void OnEndCam(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam) { if (rig && cam == rig.cam && rig.Target) Process(rig.Target); }
         RenderTexture SkyBank(Camera c,RenderTexture src,float tan){
             if(!G.Ready)return null;
             var anchor=WorldMap.Get(PoiType.Sky).Pos-Vector3.up*192;
             var pos=anchor+G.sky.BankDrift;
             m.SetVector("_CloudAnchor",anchor);
+            m.SetFloat("_CloudEyeY",c.transform.position.y-anchor.y);
             var eye=c.transform;
             // Frustum against a shared cloud altitude band. Horizontal coverage is global.
             float vertical=tan*(Mathf.Abs(eye.up.y)+Mathf.Abs(eye.right.y)*c.aspect);
@@ -342,8 +362,15 @@ namespace Medieval
             m.SetInteger("_Samples",cheap?9:rig.postMode==2?25:17);
             Graphics.Blit(src,target,m,6);return target;
         }
-        void OnRenderImage(RenderTexture s, RenderTexture d)
+        void Process(RenderTexture s)
         {
+            if (!Final || Final.width != s.width || Final.height != s.height)
+            {
+                if (Final) { Final.Release(); Destroy(Final); }
+                Final = new RenderTexture(s.width, s.height, 0, RenderTextureFormat.ARGB32) { name = "PostRT", filterMode = FilterMode.Bilinear };
+            }
+            var d = Final; d.filterMode = s.filterMode;
+            if (rig.vol) rig.vol.Render();
             var c = rig.cam; float t = Mathf.Tan(c.fieldOfView * 0.5f * Mathf.Deg2Rad);
             m.SetVector("_Tan", new Vector4(t * c.aspect, t, 0, 0));
             int w = s.width, h = s.height;

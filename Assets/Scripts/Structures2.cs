@@ -97,11 +97,18 @@ namespace Medieval
             for (int i = 0; i < 4; i++) { double q = (i * 90 + 45) * Math.PI / 180; float x = (float)Math.Cos(q) * 20, z = (float)Math.Sin(q) * 20; b.Push(Mat.T(x, 0, z) * Mat.RY(-90 - (i * 90 + 45))); Stall(b, n++); b.Pop(); b.Push(Mat.T(x * 1.72f, 0, z * 1.72f)); Lamp3(b); b.Pop(); }
             b.solid = true; for (int i = 0; i < 8; i++) { double q = (i * 45 + 22.5) * Math.PI / 180; b.Push(Mat.T((float)Math.Cos(q) * 11.5f, 0, (float)Math.Sin(q) * 11.5f) * Mat.RY(-90 - (i * 45 + 22.5f) + 180)); Bench(b); b.Pop(); } return b;
         }
-        static void Bench(SB b){Chair(b,0,0,0,0,1,false);}
+        static void Bench(SB b)
+        {
+            (b.outdoorBenches ??= new System.Collections.Generic.List<Mat>()).Add(b.m);
+            Chair(b,0,0,0,0,1,false);
+        }
         static void Lamp3(SB b) { IronLamp(b,1.19f); }
         public static SB StreetLamp() { var b = new SB(); IronLamp(b,1); return b; }
         public static SB FlagPole() { return Pennant(false); }
-        public static SB Bunting() { var b = new SB { solid = false }; var c = new[] { 0xb03a40, 0xf0d060, 0x3f5c90, 0xf4ecdc, 0x4a8a5a }; Vector3 P(float t) { return V(-13 + 26 * t, 8.6f - 2.0f * 4 * t * (1 - t), 0); } for (int i = 0; i < 24; i++) { var p = P(i / 24f); var q = P((i + 1) / 24f); b.Tint(0x4a4038); b.Limb(p, q, .04f, .04f, .04f, .04f, L.Cloth); b.Tint(c[i % 5]); b.sway = 24; var m = (p + q) * .5f; b.Double(p, m - V(0, .75f, 0), m - V(0, .75f, 0), q, L.Cloth); b.sway = 0; } b.White(); return b; }
+        public static SB Bunting() { var b = new SB { solid = false };
+            // 兩端木柱支撐（石基+斜撐），旗串不再浮空
+            for (int e = -1; e <= 1; e += 2) { float px = e * 13f; b.Tint(0x8a8578); b.Cyl(px, -0.6f, 0, 0.85f, 0.7f, 0.9f, 8, L.Cobble, L.Cobble); b.Tint(0x5a4230); b.Cyl(px, 0, 0, 0.17f, 0.13f, 8.8f, 7, L.Plank, L.Plank); b.Limb(V(px, 6.4f, 0), V(px - e * 1.5f, 8.55f, 0), .07f, .07f, .07f, .07f, L.Plank); b.Tint(0x3d3a36); b.Cyl(px, 8.55f, 0, 0.2f, 0.2f, 0.22f, 7, L.Metal, L.Metal); }
+            b.White(); var c = new[] { 0xb03a40, 0xf0d060, 0x3f5c90, 0xf4ecdc, 0x4a8a5a }; Vector3 P(float t) { return V(-13 + 26 * t, 8.6f - 2.0f * 4 * t * (1 - t), 0); } for (int i = 0; i < 24; i++) { var p = P(i / 24f); var q = P((i + 1) / 24f); b.Tint(0x4a4038); b.Limb(p, q, .04f, .04f, .04f, .04f, L.Cloth); b.Tint(c[i % 5]); b.sway = 24; var m = (p + q) * .5f; b.Double(p, m - V(0, .75f, 0), m - V(0, .75f, 0), q, L.Cloth); b.sway = 0; } b.White(); return b; }
         public static SB StreetTree(int k) { var b = Tree(k, false); b.solid = true; b.Cyl(0, -.3f, 0, 1.15f, 1.15f, .55f, 8, L.Brick, L.Dirt); return b; }
         public static SB Garden() { var b = new SB(); Bed(b, 4.6f, 2.0f, 1); b.Push(Mat.T(0, 0, 2.4f)); Bed(b, 4.6f, 1.4f, 0); b.Pop(); return b; }
         public static SB Shed() { return ToolShed(); }

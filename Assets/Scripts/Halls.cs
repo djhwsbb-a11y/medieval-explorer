@@ -75,8 +75,11 @@ namespace Medieval
             RoofKit(b, 10.5f, 8.4f, y + 4.24f, 4.4f, 3);
             Asset(b, "Prop_Chimney", Mat.T(-2.78f, y + .8f, -3.16f) * Mat.S(1.65f, 2.37f, 1.54f));
             PlaceProp(b, "stone_fire_pit", -2.67f, y, -2.67f, 0, .69f, .84f);
-            Asset(b, "unlit-campfire-log-pile", -2.67f, y + .52f, -2.51f, 0, .65f);
-            b.Fire(-2.65f, y + .66f, -2.47f, .94f, 15);
+            b.Push(Mat.T(-2.67f, y, -2.67f));
+            b.Tint(0x4f3931); b.Cyl(0, 0, 0, .85f, .75f, .18f, 16, L.Rock, L.Dirt); b.White();
+            b.Pop();
+            Asset(b, "unlit-campfire-log-pile", -2.67f, y + .168f, -2.67f, 0, .65f);
+            b.Fire(-2.67f, y + .39f, -2.67f, .94f, 15);
             // 鐵匠站在 (1.45, -1.2) 朝向鐵砧。
             PlaceProp(b, "Anvil_Log", .58f, y, -1.2f, 90);
             PlaceProp(b, "Whetstone", -3.74f, y, .34f, 90);

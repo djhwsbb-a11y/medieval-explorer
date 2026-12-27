@@ -1,6 +1,40 @@
 #ifndef PIXEL_COMMON
 #define PIXEL_COMMON
-#include "UnityCG.cginc"
+// URP 版：原本 Built-in 的 UnityCG/AutoLight 換成 URP ShaderLibrary，
+// 光照仍是自寫的（太陽/燈火全域變數），只有陰影改用 URP 主光陰影貼圖。
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/UnityInstancing.hlsl"
+
+// ---- Built-in 相容層 ----
+#define UNITY_DECLARE_TEX2DARRAY(name) Texture2DArray name; SamplerState sampler##name
+#define UNITY_SAMPLE_TEX2DARRAY_LOD(tex, uv, lod) tex.SampleLevel(sampler##tex, uv, lod)
+#define UNITY_DECLARE_DEPTH_TEXTURE(name)
+#define UNITY_DECLARE_SHADOWMAP(name)
+#define SAMPLE_DEPTH_TEXTURE(tex, uv) SampleSceneDepth(uv)
+#define SAMPLE_DEPTH_TEXTURE_LOD(tex, uv) SampleSceneDepth((uv).xy)
+#define SAMPLE_DEPTH_TEXTURE_PROJ(tex, coord) SampleSceneDepth((coord).xy / (coord).w)
+#define UNITY_PROJ_COORD(x) (x)
+#define UNITY_INITIALIZE_OUTPUT(type, o) o = (type)0
+float LinearEyeDepth(float d) { return LinearEyeDepth(d, _ZBufferParams); }
+float Linear01Depth(float d) { return Linear01Depth(d, _ZBufferParams); }
+float4 UnityObjectToClipPos(float4 v) { return TransformObjectToHClip(v.xyz); }
+float4 UnityWorldToClipPos(float3 wp) { return TransformWorldToHClip(wp); }
+float3 UnityObjectToWorldNormal(float3 n) { return TransformObjectToWorldNormal(n); }
+float3 UnityObjectToViewPos(float4 v) { return TransformWorldToView(TransformObjectToWorld(v.xyz)); }
+float4 PixScreenPos(float4 pos)
+{
+    float4 o = pos * 0.5;
+    o.xy = float2(o.x, o.y * _ProjectionParams.x) + o.w;
+    o.zw = pos.zw;
+    return o;
+}
+// URP 主光陰影（取代 AutoLight 的 SHADOW_ATTENUATION）
+float PixShadow(float3 wp)
+{
+    return MainLightRealtimeShadow(TransformWorldToShadowCoord(wp));
+}
 
 UNITY_DECLARE_TEX2DARRAY(_PixTex);
 UNITY_DECLARE_TEX2DARRAY(_ModTex); // 現成模型的貼圖頁，層號從 100 開始
@@ -61,7 +95,7 @@ float CloudShade(float3 wp)
 }
 
 UNITY_DECLARE_TEX2DARRAY(_PixMat);
-samplerCUBE _EnvCube;
+TextureCube _EnvCube; SamplerState sampler_EnvCube;
 float _EnvOn, _WetGround, _FinishStrength;
 float4 _Shelter;
 float _Showers;
@@ -80,7 +114,7 @@ float3 EnvColor(float3 r, float rough)
     if (_EnvOn < 0.5) return fall;
     // 依粗糙度擴大反射範圍，濕石與玻璃保留清楚的輪廓。
     float mip = rough * (1.7 - .7 * rough) * 6;
-    float3 e = texCUBElod(_EnvCube, float4(r, mip)).rgb;
+    float3 e = _EnvCube.SampleLevel(sampler_EnvCube, r, mip).rgb;
     return lerp(e, fall, .05 + .16 * rough);
 }
 

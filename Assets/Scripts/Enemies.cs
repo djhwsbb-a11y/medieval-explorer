@@ -328,10 +328,6 @@ namespace Medieval
             var b = new SB(); b.Tint(0x7a5a3c); for (int s = -1; s <= 1; s += 2) { b.Limb(V(-1.55f, -0.1f, s * 1.9f), V(0.12f, 2.35f, s * 1.9f), 0.08f, 0.08f, 0.07f, 0.07f, L.Plank); b.Limb(V(1.55f, -0.1f, s * 1.9f), V(-0.12f, 2.35f, s * 1.9f), 0.08f, 0.08f, 0.07f, 0.07f, L.Plank); } b.Limb(V(0, 2.2f, -2.1f), V(0, 2.2f, 2.1f), 0.08f, 0.08f, 0.08f, 0.08f, L.Plank);
             b.Tint(c); for (int s = -1; s <= 1; s += 2) { b.Double(V(s * 1.6f, 0, -1.9f), V(0, 2.25f, -1.9f), V(0, 2.25f, 0), V(s * 1.45f, 0, 0), L.Cloth); b.Double(V(s * 1.45f, 0, 0), V(0, 2.25f, 0), V(0, 2.25f, 1.9f), V(s * 1.6f, 0, 1.9f), L.Cloth); } b.Double(V(-1.5f, 0, -1.85f), V(-0.02f, 2.2f, -1.85f), V(0.02f, 2.2f, -1.85f), V(1.5f, 0, -1.85f), L.Cloth); b.solid = false; b.Tint(0x8a7458); b.Box(0.2f, 0.08f, -0.4f, 0.9f, 0.14f, 1.9f, L.Fur); b.solid = true; return b;
         }
-        public static SB Fire()
-        {
-            var b = new SB(); b.solid = false; for (int i = 0; i < 9; i++) { float a = i * 0.698f; b.Tint(0x8a8680); b.Blob(Mathf.Cos(a) * 0.72f, 0.08f, Mathf.Sin(a) * 0.72f, 0.17f, 0.14f, 0.16f, 1, 0.15f, i, L.Rock); } b.Tint(0x5a4030); for (int i = 0; i < 5; i++) { float a = i * 1.257f; b.Limb(V(Mathf.Cos(a) * 0.55f, 0.02f, Mathf.Sin(a) * 0.55f), V(0, 0.42f, 0), 0.12f, 0.12f, 0.09f, 0.09f, L.Bark); } b.White(); b.Fire(0, 0.12f, 0, 0.75f, 15); b.Tint(0x6a4a32); for (int i = 0; i < 3; i++) { float a = i * 2.1f + 0.4f; b.Push(Mat.T(Mathf.Cos(a) * 2.4f, 0.22f, Mathf.Sin(a) * 2.4f) * Mat.RY(-a * 57.3f) * Mat.RX(90)); b.Cyl(0, -0.8f, 0, 0.22f, 0.2f, 1.6f, 7, L.Bark, L.Plank); b.Pop(); } return b;
-        }
         public static SB Stakes()
         {
             var b = new SB(); b.Tint(0x7a5a3c); for (int i = 0; i < 7; i++) { float x = -2.1f + i * 0.7f, h = 1.9f + (i * 37 % 5) * 0.1f; b.BoxB(x, -0.5f, 0, 0.3f, h, 0.3f, L.Bark); b.Taper(V(x, h - 0.5f, 0), V(x, h - 0.05f, 0), 0.3f, 0.3f, 0.02f, 0.02f, L.Plank); } b.Box(0, 0.9f, 0.18f, 4.7f, 0.14f, 0.1f, L.Plank); return b;
@@ -348,7 +344,7 @@ namespace Medieval
         {
             for (int c = 0; c < WorldMap.Camps.Count; c++)
             {
-                var p = WorldMap.Camps[c]; Vector3 At(float a, float q) { float x = p.x + Mathf.Sin(a) * q, z = p.z + Mathf.Cos(a) * q; return V(x, WorldMap.Height(x, z), z); } float o = c * 1.3f; int[] col = { 0x9a8a68, 0x7a6a52, 0x8a5a48 }; WorldBuilder.Place("campfire", Fire, p);
+                var p = WorldMap.Camps[c]; Vector3 At(float a, float q) { float x = p.x + Mathf.Sin(a) * q, z = p.z + Mathf.Cos(a) * q; return V(x, WorldMap.Height(x, z), z); } float o = c * 1.3f; int[] col = { 0x9a8a68, 0x7a6a52, 0x8a5a48 }; FirePit.Spawn(p);
                 for (int i = 0; i < 4; i++) { float a = o + i * 1.35f; int k = i % 3; WorldBuilder.Place("tent" + k, () => Tent(col[k]), At(a, 9.5f), a * 57.3f + 180); } WorldBuilder.Place("loot", Loot, At(o + 0.68f, 9), o * 57); WorldBuilder.Place("cart", Structures.Cart, At(o + 5.5f, 11), o * 57 + 40); WorldBuilder.Place("bandflag", Banner, At(o + 5.1f, 8)); WorldBuilder.Place("bandflag", Banner, At(o + 5.9f, 13));
                 for (int i = 0; i < 7; i++) { float a = o + i * 0.84f; WorldBuilder.Place("stakes", Stakes, At(a, 15.5f) - Vector3.up * 0.1f, a * 57.3f); } chests.Add(At(o + 2.02f, 9.5f));
             }

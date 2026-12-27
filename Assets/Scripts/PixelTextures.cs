@@ -326,6 +326,8 @@ namespace Medieval
 
         // ---------------- 實拍素材烘成的高解析圖層 ----------------
         public static int Drop; public const int T = 256; static byte[] baked;
+        // TEX2 stores two consecutive RGBA blocks per layer: colour first, then
+        // tangent normal XY / smoothness / metal (height on paving layer 8).
         public static void Load(byte[] d) { baked = d; }
         /// 把 32x32 的程式貼圖放大成 256，並換上烘好的圖層
         public static Color32[][] Expand(Color32[][] src, bool data)
@@ -415,7 +417,7 @@ namespace Medieval
 
         public static Texture2DArray BuildArray(Color32[][] layers, bool data = false)
         {
-            var arr = new Texture2DArray(T>>Drop, T>>Drop, L.Count, TextureFormat.RGBA32, true, true) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Repeat, anisoLevel = 2, name = "PixelAtlas" }; var res = new List<Color32[]>[L.Count];
+            var arr = new Texture2DArray(T>>Drop, T>>Drop, L.Count, TextureFormat.RGBA32, true, data) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Repeat, anisoLevel = 2, name = "PixelAtlas" }; var res = new List<Color32[]>[L.Count];
             System.Threading.Tasks.Parallel.For(0, L.Count, l =>
             {
                 var mips = new List<Color32[]>(); var cur = layers[l]; int size = T; bool cut = !data && L.Cut(l); float cover = 0; if (cut) { foreach (var c in cur) if (c.a > 127) cover++; cover /= cur.Length; }

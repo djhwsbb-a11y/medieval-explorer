@@ -58,7 +58,19 @@ namespace Medieval
     public static class WorldBuilder
     {
         class Built { public Mesh mesh, col, far; public SB sb; public Vector4 ext; }
-        static Built Get(string key, System.Func<SB> make, bool collide = true) { if (!cache.TryGetValue(key, out var b) || !b.mesh) { var sb = Structures.FieldAsset(key) ?? make(); b = new Built { sb = sb, mesh = sb.Build(key), far = sb.distant?.Build(key + "_far"), col = collide ? sb.Hull(key) : null, ext = Layout.Extent(sb) }; cache[key] = b; } return b; }
+        static Built Get(string key, System.Func<SB> make, bool collide = true)
+        {
+            if (!cache.TryGetValue(key, out var b) || !b.mesh)
+            {
+                var sb = Structures.FieldAsset(key) ?? make();
+                var ext = Layout.Extent(sb);
+                sb.mounts.Fit(sb, key);
+                b = new Built { sb = sb, mesh = sb.Build(key), far = sb.distant?.Build(key + "_far"),
+                    col = collide ? sb.Hull(key) : null, ext = ext };
+                cache[key] = b;
+            }
+            return b;
+        }
         static readonly Dictionary<string, Built> cache = new Dictionary<string, Built>();
         public static readonly List<Chest> Chests = new List<Chest>();
         public static readonly List<Vector3> Pens = new List<Vector3>();
@@ -68,6 +80,8 @@ namespace Medieval
             var b = Get(key, make, collide); if (collide) { var lot = Layout.Make(key, b.ext, pos, yaw, scale); lot.flat = Flat(key); Layout.Add(lot); }
             var go = new GameObject(key); go.transform.SetParent(G.world, false);
             go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0)); go.transform.localScale = Vector3.one * scale;
+            b.sb.mounts.Ground(go.transform);
+            FirePit.Support(go.transform,b.sb,key);
             var vis = go;
             vis.AddComponent<MeshFilter>().sharedMesh = b.mesh;
             var r = vis.AddComponent<MeshRenderer>(); r.sharedMaterial = G.mat;
@@ -88,7 +102,7 @@ namespace Medieval
             Doors.Register(go.transform,b.sb.doors);
             Cascade.Add(go.transform,b.sb.basins);
             if (b.col) go.AddComponent<MeshCollider>().sharedMesh = b.col;
-            foreach (var fp in b.sb.fires) Sfx.Fires.Add(go.transform.TransformPoint(fp));
+            foreach (var fp in b.sb.fires) { var wp = go.transform.TransformPoint(new Vector3(fp.x, fp.y, fp.z)); if (fp.w * scale > .22f) Sfx.Fires.Add(wp); Flames.Add(wp, fp.w * scale); }
             if (lamps) foreach (var l in b.sb.lamps) G.lamps.Add(go.transform.TransformPoint(l.p), l.range * scale, l.col, l.always);
             return go;
         }
@@ -157,6 +171,8 @@ namespace Medieval
 
         public static IEnumerator Build(System.Action<float> progress)
         {
+            PropSupport.Reset();
+            FirePit.Reset();
             cache.Clear(); Chests.Clear(); Pens.Clear(); Layout.Reset();
             int n = 0;
             foreach (var p in WorldMap.Pois)
@@ -252,6 +268,8 @@ namespace Medieval
                 foreach (var l in WorldMap.RoadLines) { bool done = false; for (int i = 1; i + 1 < l.Count && !done; i++) { float d0 = Vector2.Distance(new Vector2(l[i].x, l[i].z), new Vector2(p.x, p.z)), d1 = Vector2.Distance(new Vector2(l[i + 1].x, l[i + 1].z), new Vector2(p.x, p.z)); if (d0 > p.r + 14 == d1 > p.r + 14 || l[i].y < 2) continue; var d = (l[i + 1] - l[i]).normalized; if (d1 > d0) d = -d; done = PlaceIf("sign", Structures.Sign, l[i] + new Vector3(d.z, 0, -d.x) * 7.2f, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 5.2f, .4f, 1.2f) || PlaceIf("sign", Structures.Sign, l[i] - new Vector3(d.z, 0, -d.x) * 7.2f, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 5.2f, .4f, 1.2f); } }
             }
             Wayside.Build(); yield return null; BuildChests();
+            PropSupport.Report();
+            FirePit.Audit();
             progress(1);
         }
 
@@ -264,7 +282,7 @@ namespace Medieval
         public static SB Logs()
         {
             var b = new SB();
-            for (int i = 0; i < 6; i++) { int row = i < 3 ? 0 : i < 5 ? 1 : 2; float x = (i < 3 ? i - 1 : i < 5 ? i - 3.5f : 0) * 0.95f; b.Push(Mat.T(x, 0.45f + row * 0.8f, -2) * Mat.RX(90)); b.Cyl(0, 0, 0, 0.46f, 0.44f, 4, 7, L.Bark, L.Plank); b.Pop(); }
+            for (int i = 0; i < 6; i++) { int row = i < 3 ? 0 : i < 5 ? 1 : 2; float x = (i < 3 ? i - 1 : i < 5 ? i - 3.5f : 0) * 0.88f; b.Push(Mat.T(x, 0.495f + row * 0.705f, -2) * Mat.RX(90)); b.Cyl(0, 0, 0, 0.46f, 0.44f, 4, 7, L.Bark, L.Plank); b.Pop(); }
             return b;
         }
         public static void Pen(Vector3 c)
@@ -279,7 +297,9 @@ namespace Medieval
 
         static void BuildChests()
         {
-            var body = Structures.Chest(false).Build("chest"); var lid = Structures.Chest(true).Build("chestLid");
+            var chest = Structures.Chest(false);
+            chest.mounts.Fit(chest,"chest");
+            var body = chest.Build("chest"); var lid = Structures.Chest(true).Build("chestLid");
             var pts = new List<Vector3>(); var r = new Rng(2024);
             foreach (var p in WorldMap.Pois)
             {
@@ -301,6 +321,7 @@ namespace Medieval
             {
                 var c = new Chest { id = i, pos = pts[i] }; Chests.Add(c);
                 var go = new GameObject("寶箱 " + i); go.transform.SetParent(G.world, false); go.transform.SetPositionAndRotation(pts[i], Quaternion.Euler(0, i * 77, 0));
+                chest.mounts.Ground(go.transform);
                 go.AddComponent<MeshFilter>().sharedMesh = body; go.AddComponent<MeshRenderer>().sharedMaterial = G.mat;
                 var bc = go.AddComponent<BoxCollider>(); bc.center = new Vector3(0,.29f,0); bc.size = new Vector3(.96f,.58f,.53f);
                 var l = new GameObject("lid"); l.transform.SetParent(go.transform, false); l.transform.localPosition = new Vector3(0,.417f,-.26f);
